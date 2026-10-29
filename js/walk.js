@@ -5,7 +5,7 @@ import { player } from './state.js';
 import { clamp } from './utils.js';
 
 // ─── Walking: first-person movement through the space ──────────────────────
-// W A S D (or the arrow keys) walk, Shift runs. Once the pointer is locked (click) the mouse looks
+// W A S D (or the arrow keys) walk, Shift runs, Space jumps. Once the pointer is locked (click) the mouse looks
 // around and the hand points where you look; Esc gives the cursor back. Where pointer lock isn't
 // available, dragging with the right mouse button looks around instead.
 // Collision: you can stand anywhere in the corridor, the entrance corridor and the zones between the
@@ -24,7 +24,7 @@ export const walkable = (x, z) => AREAS.some(([x0, x1, z0, z1]) => x >= x0 && x 
 export function startWalk() {
   player.pos.set(-w - entL + 1.5 * k, CFG.eyeHeight * k, 0);
   player.yaw = -Math.PI / 2; player.pitch = 0;
-  player.vel.set(0, 0, 0);
+  player.vel.set(0, 0, 0); player.vy = 0; player.air = false;
 }
 
 const keys = new Set();
@@ -34,7 +34,15 @@ function look(dx, dy) {
 }
 // walking(): whether the walk view is on
 export function initWalk(canvas, walking) {
-  addEventListener('keydown', e => { if (!e.metaKey && !e.ctrlKey) keys.add(e.code); });
+  addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey) return;
+    keys.add(e.code);
+    if (e.code === 'Space' && walking() && !player.air) {   // jump, from the ground only
+      player.vy = Math.sqrt(2 * CFG.gravity * CFG.jumpHeight) * k;
+      player.air = true;
+      e.preventDefault();
+    }
+  });
   addEventListener('keyup', e => keys.delete(e.code));
   addEventListener('blur', () => keys.clear());
   document.addEventListener('pointerlockchange', () => { player.locked = document.pointerLockElement === canvas; });
@@ -68,5 +76,11 @@ export function updateWalk(dt) {
   const nx = player.pos.x + player.vel.x * dt, nz = player.pos.z + player.vel.z * dt;
   if (walkable(nx, player.pos.z)) player.pos.x = nx; else player.vel.x = 0;
   if (walkable(player.pos.x, nz)) player.pos.z = nz; else player.vel.z = 0;
-  player.stride += player.vel.length() * dt;
+  // jumping: rise, fall back under gravity, land at eye height
+  const eye = CFG.eyeHeight * k;
+  if (player.air) {
+    player.vy -= CFG.gravity * k * dt;
+    player.pos.y += player.vy * dt;
+    if (player.pos.y <= eye) { player.pos.y = eye; player.vy = 0; player.air = false; }
+  } else player.stride += player.vel.length() * dt;   // (no head bob in the air)
 }

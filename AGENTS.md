@@ -90,7 +90,7 @@ Never claim a feature works without having done this. If something could not be 
 | Input | Action |
 |---|---|
 | click | walking: step in (pointer lock) · Esc releases |
-| W A S D / arrows, Shift | walk, run |
+| W A S D / arrows, Shift, Space | walk, run, jump |
 | mouse move | walking: look (hand points at the view's centre) · other views: disturb particles |
 | hold 1 s (mouse / pinch / hand still) | long wall: reveal the nearest material in a stretch; stays while held + 5 s |
 | click / pinch | monumental wall: open its card |

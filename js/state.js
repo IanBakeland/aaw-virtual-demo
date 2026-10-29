@@ -13,6 +13,7 @@ export const hands = [0, 1].map(() => ({
 // The visitor walking through the space (walk.js moves it, room.js puts the camera there)
 export const player = {
   pos: new THREE.Vector3(), yaw: 0, pitch: 0, vel: new THREE.Vector3(),
+  vy: 0, air: false,   // jumping: vertical speed, off the ground
   stride: 0,       // distance walked, for the head bob and the hand's sway
   locked: false,   // pointer lock: the mouse looks around, the hand points where you look
 };
