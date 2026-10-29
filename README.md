@@ -99,7 +99,7 @@ How it fits in:
 | press (hold the button / pinch) | the particles near your hand gather and swirl around it (only while pressing) |
 | walking past a wall | a slight wind: nearby particles drift along with your movement (`CFG.wind`, `CFG.windReach`) |
 | right mouse drag | walking without pointer lock (where the browser doesn't allow it): look around |
-| hold 1 s (mouse / pinch / tracked hand held still) | long wall (within reach): that stretch turns into the nearest material (≈6 m); stays while held + 5 s |
+| hold 1 s (mouse / pinch / tracked hand held still) | long wall (within reach): that stretch turns into the nearest material (≈6 m); stays while held + 15 s |
 | click / pinch on a monumental wall | open the material's card |
 | C | hand tracking on/off |
 | I | debug: camera preview + rings (was D; D now walks) |

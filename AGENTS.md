@@ -94,7 +94,7 @@ Never claim a feature works without having done this. If something could not be 
 | W A S D / arrows, Shift, Space | walk, run, jump (walking past moves nearby particles like a slight wind) |
 | pressing (button / pinch) | gathers particles around the hand; pointing alone only stirs |
 | mouse move | walking: look (hand points at the view's centre) · other views: disturb particles |
-| hold 1 s (mouse / pinch / hand still) | long wall: reveal the nearest material in a stretch; stays while held + 5 s |
+| hold 1 s (mouse / pinch / hand still) | long wall: reveal the nearest material in a stretch; stays while held + 15 s |
 | click / pinch | monumental wall: open its card |
 | Esc / click empty | close card |
 | Tab / arrows, Enter | cycle / select materials by keyboard |
