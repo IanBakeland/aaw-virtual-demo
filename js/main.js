@@ -209,7 +209,7 @@ function updateHands(dt, now) {
     h.vel.lerp(tmpVel, 0.3);
     vu.uHand.value[i].set(h.pos.x, h.pos.y, h.pos.z, h.active ? 1 : 0);
     if (h.active) vu.uHandVel.value[i].copy(h.vel); else vu.uHandVel.value[i].set(0, 0, 0);
-    vu.uPinch.value[i] = h.pinch;
+    vu.uPinch.value[i] = longWallAt(h.pos) ? 0 : h.pinch;   // on the long walls pressing means "hold to reveal": no tight swarm
     // its echo: the same spot on the opposite screen (Wall 1 ↔ Wall 2 across the corridor, far ↔ near
     // monumental wall across 90 m), following a beat behind
     const e = echoes[i], atEnd = Math.abs(h.pos.z) > ROOM.front + ROOM.endGap / 2;
