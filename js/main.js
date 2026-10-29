@@ -10,7 +10,6 @@ import { createHand } from './hand.js';
 import { velShader, posShader, pointsVertex, pointsFragment } from './shaders.js';
 import { createReveals } from './reveal.js';
 import { swatch, swatchCache } from './swatch.js';
-import { track, video, toggleTracking, detectHands } from './tracking.js';
 import { sound, toggleSound, updateSound, chime } from './sound.js';
 
 // ─── Renderer + camera ──────────────────────────────────────────────────────
@@ -290,19 +289,16 @@ const resetOrbit = () => Object.assign(orbit, { yaw: 0, pitch: 0, zoom: 1 });
 
 const tmpTarget = new THREE.Vector3(), tmpPrev = new THREE.Vector3(), tmpVel = new THREE.Vector3(), aim = new THREE.Vector2();
 const echoes = hands.map(() => ({ pos: new THREE.Vector3(), w: 0 }));
-function updateHands(dt, now) {
-  detectHands(now);
-  if (!track.found) {
-    // the mouse is the hand: with the pointer locked it points where you look (the centre of the view),
-    // otherwise where the cursor is. Walking, it only reaches walls within arm's length (CFG.reach).
-    const h = hands[0];
-    aim.set(player.locked ? 0 : mouse.x / innerWidth * 2 - 1, player.locked ? 0 : 1 - mouse.y / innerHeight * 2);
-    if ((player.locked || mouse.inside) && pick(aim.x, aim.y, CFG.hoverLift, tmpTarget)
-        && (!walking() || camera.position.distanceTo(tmpTarget) < CFG.reach * CFG.unitsPerMetre)) {
-      if (!h.active) { h.pos.copy(tmpTarget); h.vel.set(0, 0, 0); }
-      h.active = true; h.seen = 0; h.target.copy(tmpTarget); h.pinchT = mouse.down ? 1 : 0;
-    } else if (h.seen === 0) h.active = false;
-  }
+function updateHands(dt) {
+  // the mouse is the hand: with the pointer locked it points where you look (the centre of the view),
+  // otherwise where the cursor is. Walking, it only reaches walls within arm's length (CFG.reach).
+  const h = hands[0];
+  aim.set(player.locked ? 0 : mouse.x / innerWidth * 2 - 1, player.locked ? 0 : 1 - mouse.y / innerHeight * 2);
+  if ((player.locked || mouse.inside) && pick(aim.x, aim.y, CFG.hoverLift, tmpTarget)
+      && (!walking() || camera.position.distanceTo(tmpTarget) < CFG.reach * CFG.unitsPerMetre)) {
+    if (!h.active) { h.pos.copy(tmpTarget); h.vel.set(0, 0, 0); }
+    h.active = true; h.target.copy(tmpTarget); h.pinchT = mouse.down ? 1 : 0;
+  } else h.active = false;
 
   hands.forEach((h, i) => {
     tmpPrev.copy(h.pos);
@@ -400,10 +396,10 @@ function updateCards(dt) {
     // hysteresis so a half-open pinch doesn't flicker the card
     const want = h.active && (h.open ? h.pinch > 0.35 : h.pinch > 0.65);
 
-    // Long walls: holding (mouse button, pinch, or a tracked hand held still) for revealDwell seconds
+    // Long walls: holding the mouse button for revealDwell seconds
     // turns the stretch into the nearest material; it stays while held and revealHold seconds after.
     const wall = h.active && longWallAt(h.pos);
-    const holding = wall && (want || (h.seen > 0 && h.vel.length() < CFG.stillSpeed));
+    const holding = wall && want;
     h.holdT = holding ? (h.holdT ?? 0) + dt : 0;
     if (!holding) { h.revealNode = null; h.revealAt = null; }
     else if (h.holdT >= CFG.revealDwell) {
@@ -466,9 +462,8 @@ function applyTheme(name) {
   hands.forEach((h, i) => { if (h.open && h.node) openCard(i, h.node); });
 }
 
-// ─── Overlay: labels, hand rings, camera preview ────────────────────────────
+// ─── Overlay: labels, hand rings ────────────────────────────────────────────
 const overlay = document.getElementById('overlay'), octx = overlay.getContext('2d');
-const preview = document.getElementById('preview'), pctx = preview.getContext('2d');
 let debug = false;
 const tmpScreen = new THREE.Vector3(), tmpRight = new THREE.Vector3();
 function toScreen(v) {
@@ -527,21 +522,10 @@ function drawOverlay() {
     }
   }
 
-  preview.style.display = debug && track.on ? 'block' : 'none';
-  if (debug && track.on) {
-    pctx.save();
-    if (CFG.mirror) { pctx.translate(240, 0); pctx.scale(-1, 1); }
-    pctx.drawImage(video, 0, 0, 240, 180);
-    pctx.fillStyle = '#ff7a3d';
-    for (const h of hands) if (h.landmarks) for (const p of h.landmarks) pctx.fillRect(p.x * 240 - 2, p.y * 180 - 2, 4, 4);
-    pctx.restore();
-  }
 }
 
 // ─── UI ─────────────────────────────────────────────────────────────────────
 const statsEl = document.getElementById('stats'), panel = document.getElementById('panel');
-document.getElementById('soundBtn').addEventListener('click', toggleSound);
-document.getElementById('camBtn').addEventListener('click', toggleTracking);
 let fps = 60, lastStats = 0;
 function updateStats(now) {
   if (now - lastStats < 300 || panel.classList.contains('hidden')) return;
@@ -550,16 +534,13 @@ function updateStats(now) {
   statsEl.textContent =
     `fps          ${fps.toFixed(0)}\n` +
     `particles    ${(COUNT / 1000).toFixed(0)}k · ${nodes.length} materials\n` +
-    `hands        ${track.on ? track.found + ' tracked' : 'camera off'}${!track.found && mouse.inside ? ' · mouse' : ''}\n` +
+    `pointer      ${player.locked ? 'locked' : 'free'}\n` +
     `remembered   ${remembered} materials\n` +
     `sound        ${sound.on ? 'on' : 'off'}`;
 }
 window.addEventListener('keydown', e => {
   switch (e.key.toLowerCase()) {
-    case 'c': toggleTracking(); break;
-    case 'i': debug = !debug; break;   // (D walks)
-    case 'm': CFG.mirror = !CFG.mirror; break;
-    case 'h': panel.classList.toggle('hidden'); break;
+    case 'i': debug = !debug; panel.classList.toggle('hidden', !debug); break;   // developer stats + hand reach rings
     case 'r': nodes.forEach(n => { n.mem = 0; }); reveals.reset(); break;
     case 'n': toggleSound(); break;    // (S walks)
     case 't': applyTheme(CFG.theme === 'dark' ? 'light' : 'dark'); break;
@@ -621,7 +602,7 @@ function frame(now) {
   vu.uWalkerVel.value.copy(player.vel).multiplyScalar(walking() ? CFG.wind : 0);
   updateLight(dt);
   updateView(dt);
-  updateHands(dt, now);
+  updateHands(dt);
   reveals.update(dt);
   updateMemory(dt);
   vu.uTime.value = time; vu.uDt.value = dt;

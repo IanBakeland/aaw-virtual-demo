@@ -16,36 +16,10 @@
 <body>
 <canvas id="gl"></canvas>
 <canvas id="overlay"></canvas>
-<canvas id="preview" width="240" height="180"></canvas>
-<video id="video" playsinline muted></video>
-
-<div id="panel">
-  <h1>Data Web · A@W arrival</h1>
-  <div class="sub">Prototype: hand test</div>
-  <div id="stats"></div>
-  <button id="camBtn">Start hand tracking</button>
-  <button id="soundBtn" class="secondary">Sound on</button>
-  <div id="msg"></div>
-  <div id="keys">
-    <kbd>click</kbd><span>step in (locks the mouse) · Esc lets go</span>
-    <kbd>W A S D</kbd><span>walk (arrows too) · Shift runs · Space jumps</span>
-    <kbd>mouse</kbd><span>look around · your hand points where you look</span>
-    <kbd>hold 1 s</kbd><span>long wall within reach: turn that stretch into the material (stays while held + 15 s)</span>
-    <kbd>click</kbd><span>monumental wall: open the material's card</span>
-    <kbd>V</kbd><span>view: walk, overview, Wall 1, Wall 2, end walls, plan</span>
-    <kbd>0</kbd><span>back to the entrance (other views: reset the camera)</span>
-    <kbd>2 fingers</kbd><span>touchpad, other views: swipe to turn, pinch to zoom</span>
-    <kbd>C</kbd><span>hand tracking on/off</span>
-    <kbd>I</kbd><span>debug: camera preview + rings</span>
-    <kbd>M</kbd><span>mirror camera</span>
-    <kbd>R</kbd><span>reset collective memory</span>
-    <kbd>N</kbd><span>sound on/off (best with headphones)</span>
-    <kbd>T</kbd><span>dark / light background</span>
-    <kbd>H</kbd><span>hide this panel</span>
-  </div>
-</div>
+<div id="panel" class="hidden"><div id="stats"></div></div>   <!-- developer stats, I -->
+<div id="msg"></div>
 <div id="viewLabel"></div>
-<div id="hint">Move your mouse through the cloud (hold to open a material) · or start hand tracking</div>
+<div id="hint"></div>
 
 <script type="module" src="js/main.js"></script>
 </body>
