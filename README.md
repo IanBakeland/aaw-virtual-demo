@@ -22,6 +22,7 @@ js/materials.js   material data: replace the placeholder content here
 js/room.js        the room: walls, mirror floor, solid interior, views/camera, screen → wall raycast
 js/walk.js        first-person walking: keys, pointer lock, mouse look, collision
 js/hand.js        the visitor's procedural hand (own render pass)
+js/surfaces.js    procedural PBR textures: black plaster, ceiling panels, polished concrete
 js/reveal.js      material reveal on the long walls: slots for several visitors, transition, overlap
 js/shapes.js      the material shapes (strata, truss, crystal, facade, weave, grain, growth)
 js/config.js      tuning values (CFG)
@@ -57,6 +58,25 @@ How it fits in:
 - `roomSolids()` in `room.js`: plain boxes, the space is rectilinear. The walls sit just behind the particles
   (polygon offset) and the particles are depth-tested against them. No Blender: it wouldn't add anything here.
 
+### Materials and light
+
+- **Surfaces** (`surfaces.js`): procedural PBR textures computed on canvases at load (no image files, so no
+  asset sources to credit). Walls: matte black plaster/concrete (trowel undulation, grain, pits;
+  roughness ≈0.85–0.95). Ceiling: dark panels, 4 across the corridor, with seams as grooves in the normal
+  map and slight differences per panel, plus shallow beams every 6 m. Floor: dark polished concrete
+  (aggregate, pores, faint hairline cracks, polish wear; roughness ≈0.3–0.55). All `MeshStandardMaterial`
+  with colour, roughness and normal maps; UVs in metres; the fine detail and the colour variation repeat at
+  different lengths so no tile shows. Tile sizes in `CFG.wallTile` / `CFG.floorTile`.
+- **Light from the projection**: a fixed pool of 8 soft coloured point lights (`CFG.glowLights`) follows the
+  material clouds nearest to you, an active reveal first, just off the wall. Their light grazes the plaster,
+  reaches the ceiling and leaves real highlights on the floor that move as you walk. A faint hemisphere fill
+  (`CFG.ambient`) keeps the room readable but dark.
+- **Floor reflections**: the particles drawn mirrored, additively, only on the corridor floor (stencil).
+  Where the reflection lands on the floor is computed per particle; it is clearer on smooth spots, softer and
+  dimmer on rough ones and the higher the particle is (a bigger point carrying the same light). Strength in
+  `CFG.reflection`. A real-time approximation: the floor reflects the particles, not the walls or ceiling.
+- Cost: about 10–15 fps (61–67 walking at 410k particles vs 72–80 before).
+
 ## Controls
 
 | Input | Action |
@@ -86,4 +106,6 @@ How it fits in:
   (right-drag to look).
 - The end zones beyond the corridor's open ends have no ceiling (they open into the exhibition halls) and
   only reach as far as the monumental walls; the halls themselves aren't modelled.
-- The mirror floor reflects the particles, not the solid walls or ceiling.
+- The floor reflects the particles, not the solid walls or ceiling; there are no cast shadows (the lights
+  are soft fills following the projection).
+- The procedural textures take a moment to compute at load (part of the start-up).

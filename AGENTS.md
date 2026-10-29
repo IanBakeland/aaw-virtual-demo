@@ -34,6 +34,7 @@ js/main.js        entry: renderer, scene, GPU sim setup, interaction, cards, ove
 js/room.js        room: walls (wall1/wall2), surfacePoint, pick (screen→wall, blockers when walking), views + camera, mirror floor, solid interior, edges
 js/walk.js        first-person walking: keys, pointer lock, mouse look, collision areas
 js/hand.js        procedural first-person hand, own scene, drawn in a second pass
+js/surfaces.js    procedural PBR textures (plaster, ceiling panels, polished concrete) + world-space box UVs
 js/materials.js   ALL material content + per-category DNA params — the only place data lives
 js/reveal.js      material reveal on the long walls (slots, targets, queue, overlap)
 js/shapes.js      material shape generators (one per category)

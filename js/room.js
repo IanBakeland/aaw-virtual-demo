@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CFG } from './config.js';
 import { player } from './state.js';
+import { plaster, panels, concrete, boxWorldUV } from './surfaces.js';
 
 // ─── The room: a long corridor of two material walls over a mirror floor ────
 // The walls are the screens: particles live flat on them, as they would when projected. The floor is a mirror.
@@ -143,28 +144,36 @@ export function updateCamera(dt) {
   ROOM.farDepth += (v.farDepth * orbit.zoom - ROOM.farDepth) * k;
 }
 
-// The corridor's mirror floor: a dark surface that also marks where the reflection may be drawn
-// (stencil = 1). Drawn after the walls, so the reflection never shows through them.
-export function floorMask() {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(ROOM.G, ROOM.W).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: 0x0d0d11, stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp }));
-  m.renderOrder = 0.5;
-  return m;
-}
-
 // The interior as solid geometry, so walking through it feels enclosed: walls behind the projection
 // surfaces, the entrance corridor, the monumental walls, ceilings over the corridors (the end zones open
-// into the exhibition halls) and plain floors outside the mirror. Simple boxes: the space is rectilinear.
-export function roomSolids() {
-  const t = 0.3, mats = {
-    wall: new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }),   // behind the particles
-    ceiling: new THREE.MeshLambertMaterial(), floor: new THREE.MeshLambertMaterial(),
+// into the exhibition halls), shallow beams under the corridor ceiling, and floors. Simple boxes (the
+// space is rectilinear) with physically based materials from surfaces.js: matte black plaster on the
+// walls, dark panels on the ceiling, polished concrete on the floor. UVs are in metres, so every texture
+// keeps its real size. The corridor floor is separate: it also marks where the particles' reflection may
+// be drawn (stencil = 1), after the walls, so the reflection never shows through them.
+export function roomSolids(anisotropy = 8) {
+  const t = 0.3, k = CFG.unitsPerMetre;
+  // one tile per so many metres: the detail (normal, roughness) and the colour variation differ, so the
+  // repetition of either doesn't show
+  const tex = (set, detail, variation, offset = [0, 0]) => {
+    for (const [key, m] of [['normalMap', detail], ['roughnessMap', detail], ['map', variation]]) {
+      set[key].repeat.setScalar(1 / m); set[key].offset.set(...offset); set[key].anisotropy = anisotropy;
+    }
+    return set;
+  };
+  const mats = {
+    wall: new THREE.MeshStandardMaterial({ ...tex(plaster(), CFG.wallTile, CFG.wallTile * 3.9), metalness: 0,
+      normalScale: new THREE.Vector2(0.7, 0.7), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }),   // just behind the particles
+    ceiling: new THREE.MeshStandardMaterial({ ...tex(panels(), 5, 5, [0.5, 0]), metalness: 0 }),   // 4 panels across the corridor
+    floor: new THREE.MeshStandardMaterial({ ...tex(concrete(), CFG.floorTile, CFG.floorTile * 3.8), metalness: 0,
+      normalScale: new THREE.Vector2(0.5, 0.5) }),
   };
   const group = new THREE.Group();
-  const box = (x0, x1, y0, y1, z0, z1, mat) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), mat);
-    m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-    group.add(m);
+  const box = (x0, x1, y0, y1, z0, z1, mat, into = group) => {
+    const geo = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    const m = new THREE.Mesh(boxWorldUV(geo, k), mat);
+    into?.add(m);
+    return m;
   };
   const { halfW: w, H, front: f, entW, entL, zEnd, endW, endH } = ROOM, e = entW / 2;
   box(-w - t, -w, 0, H, -f, -e, mats.wall); box(-w - t, -w, 0, H, e, f, mats.wall);   // Wall 1, around the entrance
@@ -175,12 +184,18 @@ export function roomSolids() {
     box(-endW / 2 - 2, endW / 2 + 2, -t, 0, s > 0 ? f : -zEnd - 1, s > 0 ? zEnd + 1 : -f, mats.floor);   // end zones' floor
   }
   box(-w - t, w + t, H, H + t, -f, f, mats.ceiling);                                 // corridor ceiling
+  for (let z = -f + CFG.beamEvery * k / 2; z < f; z += CFG.beamEvery * k)            // its beams
+    box(-w, w, H - 0.18 * k, H, z - 0.12 * k, z + 0.12 * k, mats.ceiling);
   box(-w - entL, -w, H, H + t, -e - t, e + t, mats.ceiling);                         // entrance ceiling
   box(-w - entL, -w, -t, 0, -e, e, mats.floor);                                      // entrance floor
-  return { group, setTheme(room, mirrorFloor) {
-    mats.wall.color.set(room.wall); mats.ceiling.color.set(room.ceiling); mats.floor.color.set(room.floor);
-    mirrorFloor.material.color.set(room.mirror);
-  } };
+  const floorMat = Object.assign(mats.floor.clone(), { stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp });
+  const floor = box(-w, w, -t, 0, -f, f, floorMat, null);   // the corridor floor (added to the scene by main.js)
+  floor.renderOrder = 0.5;
+  return { group, floor, floorRoughness: mats.floor.roughnessMap,
+    setTheme(room) {
+      mats.wall.color.set(room.wall); mats.ceiling.color.set(room.ceiling);
+      mats.floor.color.set(room.floor); floorMat.color.set(room.floor);
+    } };
 }
 
 // Hairline outlines: the two walls (Wall 1 in two parts around the entrance opening), the floor's open
