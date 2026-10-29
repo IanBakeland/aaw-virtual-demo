@@ -20,6 +20,8 @@ css/style.css     all styles
 js/main.js        entry: scene, GPU simulation, cards, overlay, UI, main loop
 js/materials.js   material data: replace the placeholder content here
 js/room.js        the room: two facing walls + mirror floor, views/camera, screen → wall raycast
+js/reveal.js      material reveal on the long walls: slots for several visitors, transition, overlap
+js/shapes.js      the material shapes (strata, truss, crystal, facade, weave, grain, growth)
 js/config.js      tuning values (CFG)
 js/shaders.js     GLSL: simulation + particle rendering
 js/tracking.js    MediaPipe hand tracking (optional, loaded on first use)
@@ -34,7 +36,7 @@ js/utils.js       seeded random, clamp, status message
 | Key | Action |
 |-----|--------|
 | mouse move | stir the particles |
-| mouse hold / pinch | open the nearest material |
+| mouse hold / pinch | on a long wall: that stretch turns into the material (≈6 m, ~25 s); on a monumental wall: open its card |
 | C | hand tracking on/off |
 | D | debug: camera preview + rings |
 | M | mirror camera |

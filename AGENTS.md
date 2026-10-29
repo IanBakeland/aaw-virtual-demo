@@ -33,6 +33,8 @@ css/style.css     all styles
 js/main.js        entry: renderer, scene, GPU sim setup, interaction, cards, overlay, UI, main loop
 js/room.js        room: walls (wall1/wall2), surfacePoint, pick (screen→wall), views + camera, floor mirror mask, edges
 js/materials.js   ALL material content + per-category DNA params — the only place data lives
+js/reveal.js      material reveal on the long walls (slots, targets, queue, overlap)
+js/shapes.js      material shape generators (one per category)
 js/config.js      CFG: every tuning value (counts, forces, radii, budgets)
 js/shaders.js     all GLSL: velShader, posShader, points vertex/fragment (+ lines)
 js/tracking.js    MediaPipe hand tracking (optional)
@@ -86,7 +88,7 @@ Never claim a feature works without having done this. If something could not be 
 | Input | Action |
 |---|---|
 | mouse move | disturb particles |
-| click / pinch | select nearest material (opens card); second material = connect |
+| hold / pinch | long wall: reveal that material in a stretch of wall · monumental wall: open its card |
 | Esc / click empty | close card |
 | Tab / arrows, Enter | cycle / select materials by keyboard |
 | C | hand tracking on/off |

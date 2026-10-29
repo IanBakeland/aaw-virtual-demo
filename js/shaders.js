@@ -43,6 +43,9 @@ uniform float uEntrance;           // half-width of the entrance opening in the 
 uniform vec3 uEnd;                 // monumental walls: z (±), half-width, height
 uniform vec4 uEcho[2];             // each hand mirrored onto the opposite wall: xyz = position, w = strength
 uniform float uEchoR;              // reach of an echo
+// material reveals (reveal.js, up to 8 at once): per particle a target in tTarget (xyz + slot, -1 = none)
+uniform sampler2D tTarget;
+uniform vec4 uReveal[8];           // xyz = where it was selected, w = morph 0..1 (0 = cloud, 1 = material)
 // rings spreading from the echo spots (0..1 per ring crest)
 float echoRings(vec3 p){
   float e = 0.0;
@@ -73,6 +76,7 @@ uniform float uPinch[2];
 uniform vec3 uEchoVel[2];
 uniform float uFold, uFoldScale, uFoldSpeed, uNoiseScale, uNoiseSpeed, uFlow, uHomeK, uDrag, uMaxSpeed;
 uniform float uRadius, uGrab, uRelease, uFollowK, uStir, uOrbitOpen, uOrbitPinch;
+uniform vec3 uRevealDna[8];   // material DNA of each reveal: stiffness, folding, turbulence
 ${NOISE}
 ${WALLS}
 void main(){
@@ -81,12 +85,35 @@ void main(){
   vec3 p = P.xyz, v = V.xyz;
   float seed = P.w, attach = V.w;
 
-  // rest shape: the web displaced by slow, coherent noise → folding sheets
+  // where this particle belongs: its place in the cloud, or, while a reveal holds it, the material's shape
+  vec3 home = H.xyz;
+  float fold = uFold, flow = uFlow, homeK = uHomeK;
+  vec4 T = texture2D(tTarget, uv);
+  if (T.w > -0.5) {
+    int si = int(T.w + 0.5);
+    vec4 R = uReveal[si];
+    if (R.w > 0.0) {
+      vec3 dna = uRevealDna[si];
+      float burst = sin(3.14159 * R.w);   // peaks halfway through the transition, in and out
+      home = mix(H.xyz, T.xyz, R.w);
+      // the transition: flung out of the visitor's hand into a whirling vortex, then raining into the material
+      vec3 n = wallNormal(wallOf(H.xyz)), d = home - R.xyz;
+      d -= n * dot(d, n);
+      float ang = burst * (2.5 + 3.5 * fract(seed * 17.3)) / (1.0 + length(d) * 0.2);
+      home = R.xyz + (d * cos(ang) + cross(n, d) * sin(ang)) * (1.0 + burst * 0.9)
+                   + snoise3(home * 0.7 + uTime * 0.6) * burst * 0.9;
+      homeK *= mix(1.0, dna.x, R.w) * (1.0 + burst);
+      fold *= mix(1.0, dna.y, R.w);
+      flow *= mix(1.0, dna.z, R.w) * (1.0 + burst);
+    }
+  }
+
+  // rest shape: home displaced by slow, coherent noise → folding sheets
   vec3 ft = vec3(uTime * uFoldSpeed, 0.0, uTime * uFoldSpeed * 0.7);
-  vec3 rest = H.xyz + snoise3(H.xyz * uFoldScale + ft) * uFold
-                    + snoise3(H.xyz * uFoldScale * 2.3 + 11.0 + ft * 1.6) * uFold * 0.35;
-  vec3 f = curl(p * uNoiseScale + vec3(0.0, 0.0, uTime * uNoiseSpeed)) * uFlow;
-  f += (rest - p) * uHomeK * (1.0 - attach);
+  vec3 rest = home + snoise3(home * uFoldScale + ft) * fold
+                   + snoise3(home * uFoldScale * 2.3 + 11.0 + ft * 1.6) * fold * 0.35;
+  vec3 f = curl(p * uNoiseScale + vec3(0.0, 0.0, uTime * uNoiseSpeed)) * flow;
+  f += (rest - p) * homeK * (1.0 - attach);
 
   // hands stir the fluid and pick up particles
   float inf = 0.0, best = 1e9; vec3 hand = vec3(0.0); float pinch = 0.0;
@@ -149,6 +176,8 @@ uniform vec3 uShadow, uLight;      // theme: what shadows sink into, highlight c
 uniform float uShadowMix, uBoost;
 ${WALLS}
 uniform vec3 uCatColor[${N}];
+uniform float uRevealCat[8];       // category of each reveal
+uniform vec2 uRevealLook[8];       // its material's particle size and opacity
 attribute vec2 ref;
 attribute float rnd;
 varying vec3 vColor;
@@ -162,22 +191,38 @@ void main(){
   // materials blend: the further a particle has drifted toward the neighbouring category, the more it takes its colour
   float bl = smoothstep(0.0, 1.0, clamp(dot(P.xyz - A, AB) / max(dot(AB, AB), 1e-4), 0.0, 1.0));
   vec3 base = mix(uCatColor[int(S.b + 0.5)], uCatColor[int(Q.b + 0.5)], bl);
+  // a reveal holding this particle: it takes the material's colour, size and opacity, and flashes mid-transition
+  vec4 T = texture2D(tTarget, ref);
+  float rm = 0.0, burst = 0.0; vec2 look = vec2(1.0);
+  if (T.w > -0.5) {
+    int si = int(T.w + 0.5);
+    rm = uReveal[si].w; burst = sin(3.14159 * rm);
+    base = mix(base, uCatColor[int(uRevealCat[si] + 0.5)], smoothstep(0.25, 0.75, rm));
+    look = mix(vec2(1.0), uRevealLook[si], rm);
+    // where another reveal overlaps, the two materials tint toward each other
+    for (int j = 0; j < 8; j++) {
+      if (j == si || uReveal[j].w <= 0.0) continue;
+      float near = 1.0 - smoothstep(4.0, 6.5, length(P.xyz - uReveal[j].xyz));
+      base = mix(base, uCatColor[int(uRevealCat[j] + 0.5)], 0.35 * near * uReveal[j].w * rm);
+    }
+  }
   // fake volumetric light: particles flowing toward the light are lighter, others sink toward the background
   vec3 dir = V.xyz / (length(V.xyz) + 1e-4);
   float t = clamp(0.35 + 0.6 * rnd + 0.35 * dot(dir, normalize(vec3(-0.4, 0.7, 0.55))), 0.0, 1.0);
   vec3 col = mix(mix(base, uShadow, uShadowMix), base * uBoost, t);
   col = mix(col, uLight, clamp(length(V.xyz) * 0.06, 0.0, 0.3) + V.w * 0.1);   // highlights: blanc ivoire
   col = mix(col, base * 1.25, mem * 0.5);                    // remembered materials glow
-  col = mix(col, uLight, glow * 0.25);                       // touched, or echoing the other wall
+  col = mix(col, uLight, glow * 0.4);                        // touched, echoing the other wall, or beckoning (a reveal)
   float ring = clamp(echoRings(P.xyz), 0.0, 1.0);            // the echo made visible: crests light up
   col = mix(col, uLight, ring * 0.55);
+  col = mix(col, uLight, burst * 0.45);                      // the reveal's vortex lights up
   vec4 mv = modelViewMatrix * vec4(P.xyz, 1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = min(uSize * uPR * (0.45 + rnd) * (1.0 + mem * 0.7 + glow * 0.3 + ring * 0.5) * (uRefDist / -mv.z),
+  gl_PointSize = min(uSize * uPR * look.x * (0.45 + rnd) * (1.0 + mem * 0.7 + glow * 0.5 + ring * 0.5 + burst * 0.6) * (uRefDist / -mv.z),
                      uSize * uPR * 4.0);                  // close to the camera: grain, not blobs
   float fog = smoothstep(uFog.x, uFog.y, -mv.z);             // far particles fade into the room
   float w = wallOf(H.xyz);
-  vAlpha = mix(0.85, 0.4, fog) * (w == 0.0 ? uWallAlpha.x : w == 1.0 ? uWallAlpha.y : w == 2.0 ? uWallAlpha.z : uWallAlpha.w);
+  vAlpha = mix(0.85, 0.4, fog) * look.y * (w == 0.0 ? uWallAlpha.x : w == 1.0 ? uWallAlpha.y : w == 2.0 ? uWallAlpha.z : uWallAlpha.w);
   // only what lands inside a wall is projected: soft cut-off at the edges
   float outside;
   if (w < 1.5) { vec3 q = abs(P.xyz - vec3(0.0, uBox.y, 0.0)) - uBox; outside = max(max(q.x, q.y), q.z); }

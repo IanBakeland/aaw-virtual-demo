@@ -6,6 +6,7 @@ import { rand, gauss, clamp, setMsg } from './utils.js';
 import { nodes, hands } from './state.js';
 import { camera, ROOM, SURF, VIEWS, view, orbit, surfacePoint, pick, fitCamera, updateCamera, roomEdges, floorMask } from './room.js';
 import { velShader, posShader, pointsVertex, pointsFragment } from './shaders.js';
+import { createReveals } from './reveal.js';
 import { swatch, swatchCache } from './swatch.js';
 import { track, video, toggleTracking, detectHands } from './tracking.js';
 import { sound, toggleSound, updateSound, chime } from './sound.js';
@@ -80,8 +81,9 @@ for (let i = 0; i < COUNT; i++) {
   vel0.image.data.set([0, 0, 0, 0], i * 4);                    // w = attachment to a hand
 }
 const homeTex = Object.assign(new THREE.DataTexture(homeData, SIZE, SIZE, THREE.RGBAFormat, THREE.FloatType), { needsUpdate: true });
+const reveals = createReveals(homeData, SIZE);   // a stretch of a long wall turning into the selected material
 const wallUniforms = {   // shared by the simulation and the renderer
-  uTime: { value: 0 },
+  uTime: { value: 0 }, ...reveals.uniforms,
   uO1: { value: SURF.wall1.o }, uN1: { value: SURF.wall1.n }, uO2: { value: SURF.wall2.o }, uN2: { value: SURF.wall2.n },
   uBox: { value: new THREE.Vector3(ROOM.halfW, ROOM.H / 2, ROOM.front) },   // half-size of the room, centred above the floor
   uEntrance: { value: ROOM.entW / 2 },   // half-width of the opening in the middle of Wall 1
@@ -109,7 +111,7 @@ Object.assign(vu, wallUniforms, {
   uOrbitOpen: { value: CFG.orbitOpen }, uOrbitPinch: { value: CFG.orbitPinch },
 });
 Object.assign(posVar.material.uniforms, wallUniforms, { uDt: vu.uDt, tHome: vu.tHome });
-window.dataWeb = { CFG, uniforms: vu };   // live tuning from the console, e.g. dataWeb.uniforms.uFlow.value = 1
+window.dataWeb = { CFG, uniforms: vu, reveals };   // live tuning from the console, e.g. dataWeb.uniforms.uFlow.value = 1
 const gpuErr = gpu.init();
 if (gpuErr) setMsg('GPU simulation failed: ' + gpuErr);
 
@@ -221,8 +223,13 @@ function updateHands(dt, now) {
 }
 
 // ─── Collective memory: materials near a hand light up and are remembered ───
-// A touched material also glows in its twin on the opposite wall.
+// A touched material also glows in its twin on the opposite wall. A material revealed on a long wall
+// beckons from the monumental walls, where its information is.
+const ENDS = new Set([SURF.endFar, SURF.endNear]);
 function updateMemory(dt) {
+  const beacon = new Map();
+  for (const r of reveals.active()) beacon.set(r.node.name, Math.max(beacon.get(r.node.name) ?? 0, r.morph));
+  const pulse = 0.7 + 0.3 * Math.sin(performance.now() / 300);
   for (const n of nodes) {
     let near = false;
     for (const h of hands) if (h.active && h.pos.distanceTo(n.pos) < CFG.handRadius * 0.8) near = true;
@@ -231,13 +238,15 @@ function updateMemory(dt) {
   }
   nodes.forEach((n, i) => {
     nodeData[i * 4] = n.mem;
-    nodeData[i * 4 + 1] = Math.max(n.heat, n.twin.heat * CFG.echo);
+    nodeData[i * 4 + 1] = Math.max(n.heat, n.twin.heat * CFG.echo, ENDS.has(n.surf) ? (beacon.get(n.name) ?? 0) * pulse : 0);
   });
   nodeTex.needsUpdate = true;
 }
 
-// ─── Material cards: pinch near a material to open it ───────────────────────
-// one card per hand, so two people (or two hands) can open materials side by side
+// ─── Selecting: pinch (or hold the mouse) near a material ───────────────────
+// On a long wall the stretch around the hand turns into that material (reveal.js); its information is on
+// the monumental walls, where selecting opens its card. One card per hand, so two people (or two hands)
+// can read side by side.
 const cards = hands.map(() => {
   const el = document.createElement('div');
   el.className = 'card';
@@ -272,18 +281,25 @@ function updateCards() {
         if (d < bd) { bd = d; best = n; }
       }
       if (best) {
-        h.open = true; h.node = best;
+        h.open = true;
         best.opens++;
-        best.mem = Math.min(1, best.mem + 0.15);   // opening counts extra for the collective memory
-        const [hx, hy] = toScreen(h.pos);
-        h.cardX = hx; h.cardY = hy;
-        openCard(i, best);
+        best.mem = Math.min(1, best.mem + 0.15);   // selecting counts extra for the collective memory
+        if (ENDS.has(best.surf)) {
+          h.node = best;
+          const [hx, hy] = toScreen(h.pos);
+          h.cardX = hx; h.cardY = hy;
+          openCard(i, best);
+        } else {
+          h.node = null;
+          reveals.select(best, h.pos);
+          chime(best);
+        }
       }
     } else if (!want && h.open) {
       h.open = false; h.node = null;
       el.classList.remove('show');
     }
-    if (!h.open) return;
+    if (!h.open || !h.node) return;
     // the card floats next to the hand, flipping sides near the right edge
     const [hx, hy] = toScreen(h.pos), w = 280, ht = el.offsetHeight;
     const right = hx + 40 + w < innerWidth - 16;
@@ -308,7 +324,7 @@ function applyTheme(name) {
   u.uBoost.value = th.boost;
   edges.material.color.setStyle(`rgb(${th.ink})`);
   swatchCache.clear();
-  hands.forEach((h, i) => { if (h.open) openCard(i, h.node); });
+  hands.forEach((h, i) => { if (h.open && h.node) openCard(i, h.node); });
 }
 
 // ─── Overlay: labels, hand rings, camera preview ────────────────────────────
@@ -324,8 +340,17 @@ function drawOverlay() {
   octx.clearRect(0, 0, innerWidth, innerHeight);
   octx.textBaseline = 'alphabetic';
   // leader line from an opened material to its card
+  // a revealed material's name, small, at the top of its stretch
+  octx.font = '600 11px ui-sans-serif, -apple-system, Helvetica, Arial, sans-serif';
+  octx.textAlign = 'center';
+  for (const r of reveals.active()) {
+    const [x, y] = toScreen(tmpScreen.set(r.centre.x, ROOM.H * 0.97, r.centre.z));
+    octx.fillStyle = `rgba(${THEMES[CFG.theme].ink},${0.75 * r.morph})`;
+    octx.fillText(r.node.name.toUpperCase(), x, y);
+  }
+  octx.textAlign = 'start';
   for (const h of hands) {
-    if (!h.open) continue;
+    if (!h.open || !h.node) continue;
     const [x, y] = toScreen(h.node.pos);
     octx.strokeStyle = `rgba(${THEMES[CFG.theme].ink},.45)`;
     octx.lineWidth = 1;
@@ -377,7 +402,7 @@ window.addEventListener('keydown', e => {
     case 'd': debug = !debug; break;
     case 'm': CFG.mirror = !CFG.mirror; break;
     case 'h': panel.classList.toggle('hidden'); break;
-    case 'r': nodes.forEach(n => { n.mem = 0; }); break;
+    case 'r': nodes.forEach(n => { n.mem = 0; }); reveals.reset(); break;
     case 's': toggleSound(); break;
     case 't': applyTheme(CFG.theme === 'dark' ? 'light' : 'dark'); break;
     case '0': resetOrbit(); break;
@@ -418,6 +443,7 @@ function frame(now) {
   fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05;
   updateView(dt);
   updateHands(dt, now);
+  reveals.update(dt);
   updateMemory(dt);
   vu.uTime.value = time; vu.uDt.value = dt;
   gpu.compute();
