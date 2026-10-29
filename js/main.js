@@ -4,7 +4,7 @@ import { CFG, THEMES } from './config.js';
 import { CATEGORIES, PARTNER } from './materials.js';
 import { rand, gauss, clamp, setMsg } from './utils.js';
 import { nodes, hands, player } from './state.js';
-import { camera, ROOM, SURF, VIEWS, view, orbit, surfacePoint, pick, fitCamera, updateCamera, roomEdges, floorMask, roomSolids } from './room.js';
+import { camera, ROOM, SURF, VIEWS, view, orbit, surfacePoint, pick, fitCamera, updateCamera, roomEdges, roomSolids } from './room.js';
 import { initWalk, updateWalk, startWalk, requestLock, releaseLock } from './walk.js';
 import { createHand } from './hand.js';
 import { velShader, posShader, pointsVertex, pointsFragment } from './shaders.js';
@@ -24,8 +24,9 @@ const scene = new THREE.Scene();
 const edges = roomEdges();
 scene.add(edges);
 // The interior as solid geometry (walking through it), lit softly; fog gives the 90 m its depth
-const solids = roomSolids();
-scene.add(solids.group, new THREE.HemisphereLight(0xffffff, 0x8a8a96, 1.1));
+const solids = roomSolids(renderer.capabilities.getMaxAnisotropy());
+scene.add(solids.group, new THREE.HemisphereLight(0xffffff, 0x8a8a96, CFG.ambient));   // a faint fill; the particles light the rest
+edges.visible = false;   // the solid room has real edges; the hairlines are for the open views
 scene.fog = new THREE.Fog(0x141418, 12, 170);
 const hand = createHand();
 const walking = () => !!VIEWS[view.i].walk;
@@ -159,6 +160,7 @@ const pointsMat = new THREE.ShaderMaterial({ ...pointsParams, depthTest: true, u
   uRefDist: { value: 1 }, uFog: { value: new THREE.Vector2() },
   uWallAlpha: { value: new THREE.Vector4(1, 1, 1, 1) },   // Wall 1, Wall 2, far, near end wall: faded out when viewing another straight on
   uReflect: { value: 1 },
+  tFloorRough: { value: solids.floorRoughness }, uFloorTile: { value: CFG.floorTile * CFG.unitsPerMetre },   // polished concrete: where it's smooth
   uShadow: { value: new THREE.Color() }, uLight: { value: new THREE.Color() },   // set per theme in applyTheme
   uShadowMix: { value: 0.3 }, uBoost: { value: 1.15 },
 } });
@@ -172,13 +174,55 @@ scene.add(points);
 // Here: the same particles drawn upside down and dimmer, only where the floor is (stencil mask).
 const mirror = new THREE.Points(geo, new THREE.ShaderMaterial({ ...pointsParams,
   uniforms: { ...pointsMat.uniforms, uReflect: { value: CFG.reflection } },
+  blending: THREE.AdditiveBlending,   // a reflection adds light to the dark floor
   stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc,
 }));
 mirror.scale.y = -1;
 mirror.frustumCulled = false;
 mirror.renderOrder = 1;
-const mirrorFloor = floorMask();
-scene.add(mirrorFloor, mirror);
+scene.add(solids.floor, mirror);
+
+// ─── Light from the projection ──────────────────────────────────────────────
+// The particles are what lights the room. A fixed pool of soft coloured point lights follows the material
+// clouds nearest to the visitor (an active reveal first), just off the wall, so their light grazes the
+// plaster, reaches the ceiling and leaves highlights on the polished floor that move as you walk. A fixed
+// number of lights, fading in and out, so the materials never recompile and nothing pops.
+const glowLights = Array.from({ length: CFG.glowLights }, () => {
+  const l = new THREE.PointLight(0xffffff, 0, CFG.glowRange * CFG.unitsPerMetre, 2);
+  l.userData = { node: null, want: 0 };
+  scene.add(l);
+  return l;
+});
+let glowPick = 0;
+function updateGlow(dt) {
+  if ((glowPick -= dt) <= 0) {
+    glowPick = 0.3;
+    // candidates: active reveals, then material spots by distance, at least ~1.5 m apart
+    const near = [...reveals.active().map(r => r.node),
+      ...nodes.map(n => [n, n.pos.distanceToSquared(camera.position)]).filter(([, d]) => d < 1600).sort((a, b) => a[1] - b[1]).map(([n]) => n)];
+    const chosen = [];
+    for (const n of near) {
+      if (chosen.length === glowLights.length) break;
+      if (!chosen.includes(n) && chosen.every(c => c.pos.distanceTo(n.pos) > 3)) chosen.push(n);
+    }
+    for (const l of glowLights) if (!chosen.includes(l.userData.node)) l.userData.want = 0;
+    for (const n of chosen) {
+      const lit = glowLights.find(l => l.userData.node === n) ?? glowLights.find(l => !l.userData.node);
+      if (!lit) continue;
+      if (lit.userData.node !== n) {   // a free light moves in (while dark)
+        lit.userData.node = n;
+        lit.position.copy(n.pos).addScaledVector(n.surf.n, 0.6).setY(clamp(n.pos.y, 1.2, ROOM.H - 0.6));
+        lit.color.copy(CATEGORIES[n.cat].col);
+      }
+      const revealed = reveals.active().find(r => r.node === n);
+      lit.userData.want = CFG.glowIntensity * (1 + n.heat + (revealed ? revealed.morph * 1.5 : 0));
+    }
+  }
+  for (const l of glowLights) {
+    l.intensity += (l.userData.want - l.intensity) * (1 - Math.exp(-dt * 3));
+    if (!l.userData.want && l.intensity < 0.01) { l.intensity = 0; l.userData.node = null; }
+  }
+}
 
 // ─── Mouse: acts as hand 0 whenever no real hand is visible ─────────────────
 const mouse = { x: 0, y: 0, inside: false, down: false };
@@ -379,7 +423,7 @@ function applyTheme(name) {
   u.uShadowMix.value = th.shadowMix;
   u.uBoost.value = th.boost;
   edges.material.color.setStyle(`rgb(${th.ink})`);
-  solids.setTheme(th.room, mirrorFloor);
+  solids.setTheme(th.room);
   scene.fog.color.set(th.room.fog);
   hand.setSkin(th.room.skin);
   swatchCache.clear();
@@ -491,6 +535,7 @@ window.addEventListener('keydown', e => {
       // the solid interior shows from inside (walking, overview); the straight-on wall views and the
       // plan look from outside it (a 84 m wall needs distance), so they keep the open look
       solids.group.visible = !!(VIEWS[view.i].walk || VIEWS[view.i].overview);
+      edges.visible = !solids.group.visible;
       document.getElementById('viewLabel').textContent = VIEWS[view.i].name;
       break;
   }
@@ -535,6 +580,7 @@ function frame(now) {
   last = now; time += dt;
   fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05;
   if (walking()) updateWalk(dt);
+  updateGlow(dt);
   updateView(dt);
   updateHands(dt, now);
   reveals.update(dt);

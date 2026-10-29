@@ -169,7 +169,8 @@ void main(){
 // N = number of categories (sizes the colour array)
 export const pointsVertex = N => /* glsl */`
 uniform sampler2D tPos, tVel, tHome, tNodes;
-uniform float uSize, uPR, uRefDist, uReflect, uNodes;
+uniform float uSize, uPR, uRefDist, uReflect, uNodes, uFloorTile;
+uniform sampler2D tFloorRough;   // the floor's roughness (G): reflections are clearer where it's smooth
 uniform vec2 uFog;
 uniform vec4 uWallAlpha;
 uniform vec3 uShadow, uLight;      // theme: what shadows sink into, highlight colour
@@ -230,7 +231,17 @@ void main(){
   vAlpha *= 1.0 - smoothstep(0.0, 0.15, outside);
   if (w == 0.0) vAlpha *= smoothstep(uEntrance, uEntrance + 0.15, abs(P.z));   // nothing to project on in the opening
   // reflection in the mirror floor (same particles drawn upside down, see main.js): dimmer, fading with height
-  if (uReflect < 1.0) vAlpha *= uReflect * (1.0 - 0.5 * smoothstep(0.0, uBox.y * 2.0, P.y));
+  // reflection in the polished concrete floor (same particles drawn upside down, additively, see main.js):
+  // where on the floor it appears is where the eye ray to the mirrored particle crosses y = 0. Clearer on
+  // smooth spots, dimmer and softer on rough ones and the higher the particle is. Softer = a bigger point
+  // carrying the same light (alpha / area), so the blur spreads the reflection instead of brightening it.
+  if (uReflect < 1.0) {
+    vec2 onFloor = mix(cameraPosition.xz, P.xz, cameraPosition.y / (cameraPosition.y + max(P.y, 0.0)));
+    float rough = texture2D(tFloorRough, onFloor / uFloorTile).g;
+    float lift = smoothstep(0.0, uBox.y * 2.0, P.y), blur = 2.2 + rough * 3.0 + lift * 3.0;
+    vAlpha *= uReflect * mix(1.0, 0.3, smoothstep(0.25, 0.6, rough)) * (1.0 - 0.7 * lift) / (blur * blur);
+    gl_PointSize *= blur;
+  }
   vColor = col;
 }`;
 

@@ -25,6 +25,11 @@ export const CFG = {
   bodyRadius: 0.35,     // how close you can get to a wall
   reach: 3.2,           // how far your hand reaches: further away the walls can be seen, not touched
   lookSpeed: 0.0022,    // radians per pixel of mouse movement
+  // the room's surfaces and light (surfaces.js, room.js)
+  wallTile: 2.4, floorTile: 3.1,   // metres per texture tile (detail); the colour variation repeats ~4× wider
+  beamEvery: 6,         // metres between the beams under the corridor ceiling
+  ambient: 0.35,        // faint fill light; the particles light the rest
+  glowLights: 8, glowIntensity: 5, glowRange: 5,   // lights following the nearest material clouds (range in metres)
   pointSize: 2.3,
   // fluid: the web slowly folds like fabric (fold), with turbulence on top (flow)
   fold: 1.1,            // how far the web folds away from its rest shape
@@ -40,7 +45,7 @@ export const CFG = {
   // the two walls react to each other
   echo: 0.6,            // how strongly a touched material glows in its twin on the opposite wall
   echoRipple: 3,        // strength of the rings spreading opposite a hand
-  reflection: 0.45,     // brightness of the walls' reflection in the mirror floor
+  reflection: 0.35,     // strength of the particles' reflection in the polished concrete floor (additive, soft)
   // hands
   handRadius: 1.3,      // world units: particles this close are picked up
   grab: 2.6,            // how fast particles attach per second
@@ -65,7 +70,7 @@ export const CFG = {
 export const THEMES = {
   // room: the interior's surfaces (walls carry the projection, the corridor floor is the mirror) and fog
   dark:  { shadow: '#18181e', light: '#f7f2e4', ink: '236,230,211', shadowMix: 0.2, boost: 1.3,
-           room: { wall: '#2a2a32', ceiling: '#1c1c22', mirror: '#0d0d11', floor: '#212128', fog: '#141418', skin: '#b8a796' } },
+           room: { wall: '#2b2b30', ceiling: '#232328', floor: '#26262b', fog: '#141418', skin: '#b8a796' } },
   light: { shadow: '#23232b', light: '#f7f2e4', ink: '35,35,43', shadowMix: 0.35, boost: 1.0,
-           room: { wall: '#ebe5d2', ceiling: '#ddd6c2', mirror: '#cfc8b4', floor: '#d9d2be', fog: '#e4ddc9', skin: '#c9a88e' } },
+           room: { wall: '#ebe5d2', ceiling: '#ddd6c2', floor: '#d9d2be', fog: '#e4ddc9', skin: '#c9a88e' } },
 };
