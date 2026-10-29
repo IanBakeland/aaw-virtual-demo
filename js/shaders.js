@@ -96,15 +96,15 @@ void main(){
       vec3 dna = uRevealDna[si];
       float burst = sin(3.14159 * R.w);   // peaks halfway through the transition, in and out
       home = mix(H.xyz, T.xyz, R.w);
-      // the transition: flung out of the visitor's hand into a whirling vortex, then raining into the material
+      // the transition: a gentle swirl around the visitor's hand, loosening, then settling into the material
       vec3 n = wallNormal(wallOf(H.xyz)), d = home - R.xyz;
       d -= n * dot(d, n);
-      float ang = burst * (2.5 + 3.5 * fract(seed * 17.3)) / (1.0 + length(d) * 0.2);
-      home = R.xyz + (d * cos(ang) + cross(n, d) * sin(ang)) * (1.0 + burst * 0.9)
-                   + snoise3(home * 0.7 + uTime * 0.6) * burst * 0.9;
-      homeK *= mix(1.0, dna.x, R.w) * (1.0 + burst);
+      float ang = burst * (0.6 + 0.6 * fract(seed * 17.3)) / (1.0 + length(d) * 0.3);
+      home = R.xyz + (d * cos(ang) + cross(n, d) * sin(ang)) * (1.0 + burst * 0.3)
+                   + snoise3(home * 0.7 + uTime * 0.4) * burst * 0.35;
+      homeK *= mix(1.0, dna.x, R.w) * (1.0 + burst * 0.5);
       fold *= mix(1.0, dna.y, R.w);
-      flow *= mix(1.0, dna.z, R.w) * (1.0 + burst);
+      flow *= mix(1.0, dna.z, R.w) * (1.0 + burst * 0.5);
     }
   }
 
@@ -215,10 +215,10 @@ void main(){
   col = mix(col, uLight, glow * 0.4);                        // touched, echoing the other wall, or beckoning (a reveal)
   float ring = clamp(echoRings(P.xyz), 0.0, 1.0);            // the echo made visible: crests light up
   col = mix(col, uLight, ring * 0.55);
-  col = mix(col, uLight, burst * 0.45);                      // the reveal's vortex lights up
+  col = mix(col, uLight, burst * 0.2);                       // the reveal's swirl lights up a little
   vec4 mv = modelViewMatrix * vec4(P.xyz, 1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = min(uSize * uPR * look.x * (0.45 + rnd) * (1.0 + mem * 0.7 + glow * 0.5 + ring * 0.5 + burst * 0.6) * (uRefDist / -mv.z),
+  gl_PointSize = min(uSize * uPR * look.x * (0.45 + rnd) * (1.0 + mem * 0.7 + glow * 0.5 + ring * 0.5 + burst * 0.25) * (uRefDist / -mv.z),
                      uSize * uPR * 4.0);                  // close to the camera: grain, not blobs
   float fog = smoothstep(uFog.x, uFog.y, -mv.z);             // far particles fade into the room
   float w = wallOf(H.xyz);
