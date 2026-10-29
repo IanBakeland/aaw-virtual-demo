@@ -72,7 +72,7 @@ Tweak: the wind is stronger and wider (`CFG.wind` 1.1, reach 3 m) and a reveal s
 
 Removed on request: hand tracking (`tracking.js`, MediaPipe, camera preview, keys C/M, the still-hand hold) and the controls panel (buttons, key list, H); developer stats only behind `I`; one hand (the mouse).
 
-Visibility pass (same day): walls were still nearly pure black (≈2.5 % reflectance, texture only in normals, light only near particles, no tone mapping). Now dark charcoal colours with stronger variation, AO maps, recessed ceiling lights as wall-washers (6 lit around the view), a warm bounce fill for the ceiling, ACES tone mapping on the room only, 6 particle lights; render resolution capped at 1.5× for performance. Tested in first person: plaster grain and pits visible up close and along the corridor, scallops on the walls, panels/seams/beams/fixtures on the ceiling, floor pools and soft reflections; 55–62 fps walking.
+Visibility pass (same day): walls were still nearly pure black (≈2.5 % reflectance, texture only in normals, light only near particles, no tone mapping). Now dark charcoal colours with stronger variation, AO maps, recessed ceiling lights as wall-washers (6 lit around the view), a warm bounce fill for the ceiling, ACES tone mapping on the room only, 6 particle lights; render resolution capped at 1.5× for performance. Tested in first person: plaster grain and pits visible up close and along the corridor, scallops on the walls, panels/seams/beams/fixtures on the ceiling, floor pools and soft reflections; 55–62 fps walking. Later: the ceiling lights moved from two staggered rows along the walls to one row down the middle, aimed straight down (52 fps in the pane at 1280×720).
 
 ## Branch `material-reveal` (2026-10-29)
 

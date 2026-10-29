@@ -66,9 +66,9 @@ How it fits in:
   (aggregate, pores, faint hairline cracks, polish wear; roughness ≈0.3–0.55). All `MeshStandardMaterial`
   with colour, roughness and normal maps; UVs in metres; the fine detail and the colour variation repeat at
   different lengths so no tile shows. Tile sizes in `CFG.wallTile` / `CFG.floorTile`.
-- **Ceiling lights**: small recessed fixtures in two staggered rows along the walls, every 3 m between the
-  beams. They work as gallery wall-washers: a wide, soft cone aimed down along the wall, so the light grazes
-  the plaster (soft scallops) and leaves pools on the floor without burning the ceiling. The 6 around where
+- **Ceiling lights**: small recessed fixtures in one row down the middle of the ceiling, every 3 m between
+  the beams. Each has a wide, soft cone straight down that reaches both walls at an angle (showing the
+  plaster) and leaves pools on the floor without burning the ceiling. The 6 around where
   you look are lit (`CFG.ceilingLights`), fading in and out as you walk; further away the fog takes over.
 - **Light from the projection**: 6 soft coloured point lights (`CFG.glowLights`) follow the material clouds
   nearest to you, just off the wall, always at the same soft intensity (touching or revealing a material doesn't

@@ -227,8 +227,8 @@ function lightPool(count, range, spot = false) {
 // polished floor that move as you walk. Always the same soft intensity: touching or revealing a material
 // doesn't put a light on it.
 const glow = lightPool(CFG.glowLights, CFG.glowRange);
-// The recessed ceiling lights, gallery wall-washers: a wide, soft cone down along the nearest wall, so the
-// light grazes the plaster and leaves a pool on the floor without burning the ceiling around the fixture.
+// The recessed ceiling lights: a wide, soft cone straight down that reaches both walls at an angle (showing
+// the plaster) and leaves a pool on the floor, without burning the ceiling around the fixture.
 // Only those around where you look are lit (further away the fog takes over).
 const ceilingLight = lightPool(CFG.ceilingLights, CFG.ceilingRange, true);
 const warm = new THREE.Color(0xffe6c8), focus = new THREE.Vector3(), lightAt = new THREE.Vector3();
@@ -249,8 +249,7 @@ function updateLight(dt) {
     ceilingLight.assign([...solids.fixtures].sort((a, b) => a.distanceToSquared(focus) - b.distanceToSquared(focus))
       .slice(0, CFG.ceilingLights).map(p => ({ key: p, color: warm, intensity: CFG.ceilingIntensity,
         pos: p.clone().setY(p.y - 0.05 * CFG.unitsPerMetre),
-        // aimed down and a little toward the wall it's next to (the entrance ones straight down)
-        target: p.clone().setY(0).setX(Math.abs(p.x) < ROOM.halfW ? p.x * 1.18 : p.x) })));
+        target: p.clone().setY(0) })));   // straight down
   }
   glow.update(dt);
   ceilingLight.update(dt);
