@@ -62,7 +62,8 @@ How it fits in:
 | Input | Action |
 |-----|--------|
 | click | walking: step in (locks the pointer) · Esc gives the cursor back |
-| W A S D / arrows | walk · Shift runs |
+| W A S D / arrows | walk (2.5 m/s) · Shift runs (5 m/s) |
+| Space | jump (≈50 cm) |
 | mouse | walking: look around, the hand points where you look · other views: stir the particles |
 | right mouse drag | walking without pointer lock (where the browser doesn't allow it): look around |
 | hold 1 s (mouse / pinch / tracked hand held still) | long wall (within reach): that stretch turns into the nearest material (≈6 m); stays while held + 5 s |

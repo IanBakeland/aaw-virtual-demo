@@ -20,7 +20,8 @@ export const CFG = {
   hoverLift: 0.3,       // mouse/hand sits this far off the surface it points at
   // walking through the space in first person (walk.js), in metres unless noted
   eyeHeight: 1.65,
-  walkSpeed: 1.5, runSpeed: 3,   // m/s (Shift = run)
+  walkSpeed: 2.5, runSpeed: 5,   // m/s (Shift = run)
+  jumpHeight: 0.5, gravity: 9.8, // Space jumps: metres up, m/s²
   bodyRadius: 0.35,     // how close you can get to a wall
   reach: 3.2,           // how far your hand reaches: further away the walls can be seen, not touched
   lookSpeed: 0.0022,    // radians per pixel of mouse movement
