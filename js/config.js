@@ -18,6 +18,12 @@ export const CFG = {
   fov: 55,              // vertical field of view (degrees)
   fitMargin: 1.06,      // breathing room around the room when fitting the camera
   hoverLift: 0.3,       // mouse/hand sits this far off the surface it points at
+  // walking through the space in first person (walk.js), in metres unless noted
+  eyeHeight: 1.65,
+  walkSpeed: 1.5, runSpeed: 3,   // m/s (Shift = run)
+  bodyRadius: 0.35,     // how close you can get to a wall
+  reach: 3.2,           // how far your hand reaches: further away the walls can be seen, not touched
+  lookSpeed: 0.0022,    // radians per pixel of mouse movement
   pointSize: 2.3,
   // fluid: the web slowly folds like fabric (fold), with turbulence on top (flow)
   fold: 1.1,            // how far the web folds away from its rest shape
@@ -56,6 +62,9 @@ export const CFG = {
 // shadow: what particles fade into · light: highlight colour · ink: lines on the overlay (r,g,b)
 // shadowMix: how far shadows sink into the background · boost: brightness of the lit side
 export const THEMES = {
-  dark:  { shadow: '#18181e', light: '#f7f2e4', ink: '236,230,211', shadowMix: 0.2, boost: 1.3 },
-  light: { shadow: '#23232b', light: '#f7f2e4', ink: '35,35,43', shadowMix: 0.35, boost: 1.0 },
+  // room: the interior's surfaces (walls carry the projection, the corridor floor is the mirror) and fog
+  dark:  { shadow: '#18181e', light: '#f7f2e4', ink: '236,230,211', shadowMix: 0.2, boost: 1.3,
+           room: { wall: '#2a2a32', ceiling: '#1c1c22', mirror: '#0d0d11', floor: '#212128', fog: '#141418', skin: '#b8a796' } },
+  light: { shadow: '#23232b', light: '#f7f2e4', ink: '35,35,43', shadowMix: 0.35, boost: 1.0,
+           room: { wall: '#ebe5d2', ceiling: '#ddd6c2', mirror: '#cfc8b4', floor: '#d9d2be', fog: '#e4ddc9', skin: '#c9a88e' } },
 };

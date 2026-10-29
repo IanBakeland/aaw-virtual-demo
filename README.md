@@ -19,7 +19,9 @@ index.html        markup only
 css/style.css     all styles
 js/main.js        entry: scene, GPU simulation, cards, overlay, UI, main loop
 js/materials.js   material data: replace the placeholder content here
-js/room.js        the room: two facing walls + mirror floor, views/camera, screen → wall raycast
+js/room.js        the room: walls, mirror floor, solid interior, views/camera, screen → wall raycast
+js/walk.js        first-person walking: keys, pointer lock, mouse look, collision
+js/hand.js        the visitor's procedural hand (own render pass)
 js/reveal.js      material reveal on the long walls: slots for several visitors, transition, overlap
 js/shapes.js      the material shapes (strata, truss, crystal, facade, weave, grain, growth)
 js/config.js      tuning values (CFG)
@@ -31,20 +33,56 @@ js/state.js       shared state (view size, nodes, hands)
 js/utils.js       seeded random, clamp, status message
 ```
 
+## First-person exploration (branch `feature/first-person-exploration`)
+
+You start at the outer end of the entrance corridor, at eye height (1.65 m), looking in toward Wall 2.
+Click once to step in: the pointer locks, the mouse looks around and your hand points where you look.
+Everything works as before; the room around it is now solid (walls, ceilings over the corridors, floors)
+and your hand only reaches walls within arm's length (`CFG.reach`, 3.2 m).
+
+How it fits in:
+- **Walk** is a new view (`VIEWS` in `room.js`), the default; **V** still cycles through the overview, the
+  walls straight on and the plan. Those keep their old open look; the solid interior shows when you're
+  inside it (walking, overview).
+- `walk.js` moves the visitor (`player` in `state.js`): W A S D, pointer lock, collision. You can stand in
+  the corridor, the entrance corridor and the zones between the corridor's open ends and the monumental
+  walls, never closer than 35 cm to a wall; against a wall you slide along it.
+- The mouse is still hand 0 and goes through the same `pick()`; with the pointer locked it aims at the
+  centre of the view. So stirring, the 1 s hold-to-reveal, the cards on the monumental walls, the echo,
+  memory, glow and sound all work unchanged. While walking, `pick()` also knows the walls without a
+  projection (entrance walls, ceilings), so the hand can't reach through them.
+- `hand.js` is a procedural hand (no 3D files): its own scene and lights, drawn in a second pass so it never
+  pokes into a wall. Relaxed when nothing is in reach, pointing (with the material's name next to the
+  reticle) when a wall is, pressing while held.
+- `roomSolids()` in `room.js`: plain boxes, the space is rectilinear. The walls sit just behind the particles
+  (polygon offset) and the particles are depth-tested against them. No Blender: it wouldn't add anything here.
+
 ## Controls
 
-| Key | Action |
+| Input | Action |
 |-----|--------|
-| mouse move | stir the particles |
-| hold 1 s (mouse / pinch / tracked hand held still) | long wall: that stretch turns into the nearest material (≈6 m); stays while held + 5 s |
+| click | walking: step in (locks the pointer) · Esc gives the cursor back |
+| W A S D / arrows | walk · Shift runs |
+| mouse | walking: look around, the hand points where you look · other views: stir the particles |
+| right mouse drag | walking without pointer lock (where the browser doesn't allow it): look around |
+| hold 1 s (mouse / pinch / tracked hand held still) | long wall (within reach): that stretch turns into the nearest material (≈6 m); stays while held + 5 s |
 | click / pinch on a monumental wall | open the material's card |
 | C | hand tracking on/off |
-| D | debug: camera preview + rings |
+| I | debug: camera preview + rings (was D; D now walks) |
 | M | mirror camera |
 | R | reset collective memory |
-| S | sound on/off |
+| N | sound on/off (was S; S now walks) |
 | T | dark / light theme (`?theme=light` to start light) |
-| V | view: overview → Wall 1 → Wall 2 → far / near monumental wall (each straight on) → plan (from above) |
-| touchpad 2 fingers | swipe: turn the camera around the view · pinch: zoom |
-| 0 | reset the camera to the current view |
+| V | view: walk → overview → Wall 1 → Wall 2 → far / near monumental wall (each straight on) → plan |
+| touchpad 2 fingers | other views: swipe to turn the camera around the view · pinch: zoom |
+| 0 | walking: back to the entrance · other views: reset the camera |
 | H | hide the panel |
+
+## Known limitations
+
+- Pointer lock only starts on a real click (browsers refuse it otherwise), and Chrome refuses it for about a
+  second after Esc; a refused lock falls back to clicks-as-presses briefly, twice refused it stays that way
+  (right-drag to look).
+- The end zones beyond the corridor's open ends have no ceiling (they open into the exhibition halls) and
+  only reach as far as the monumental walls; the halls themselves aren't modelled.
+- The mirror floor reflects the particles, not the solid walls or ceiling.

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CFG } from './config.js';
+import { player } from './state.js';
 
 // ─── The room: a long corridor of two material walls over a mirror floor ────
 // The walls are the screens: particles live flat on them, as they would when projected. The floor is a mirror.
@@ -37,6 +38,15 @@ export const camera = new THREE.PerspectiveCamera(CFG.fov, 1, 0.1, 1000);
 // Screen point (NDC) → the nearest screen it meets, lifted off it; null when it lands on the (mirror)
 // floor, in the entrance opening or out of the open ends past the monumental walls.
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), hit = new THREE.Vector3();
+// Surfaces that are solid but carry no projection: they stop the hand from reaching through them
+// (the entrance corridor's walls, the ceilings).
+const blocker = (n, o, contains) => ({ contains, plane: new THREE.Plane().setFromNormalAndCoplanarPoint(n, o) });
+const inEntrance = p => p.x < -ROOM.halfW && p.x > -ROOM.halfW - ROOM.entL;
+const BLOCKERS = [
+  ...[-1, 1].map(s => blocker(new THREE.Vector3(0, 0, -s), new THREE.Vector3(0, 0, s * ROOM.entW / 2), p => inEntrance(p) && p.y <= ROOM.H)),
+  blocker(new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, ROOM.H, 0),
+    p => (Math.abs(p.x) <= ROOM.halfW && Math.abs(p.z) <= ROOM.front) || (inEntrance(p) && Math.abs(p.z) <= ROOM.entW / 2)),
+];
 export function pick(x, y, lift, out) {
   ray.setFromCamera(ndc.set(x, y), camera);
   let best = Infinity, bs = null;
@@ -46,14 +56,17 @@ export function pick(x, y, lift, out) {
     const t = hit.distanceTo(ray.ray.origin);
     if (t < best) { best = t; bs = s; out.copy(hit); }
   }
+  if (VIEWS[view.i].walk) for (const b of BLOCKERS)
+    if (ray.ray.intersectPlane(b.plane, hit) && b.contains(hit) && hit.distanceTo(ray.ray.origin) < best) return null;
   return bs && out.addScaledVector(bs.n, lift);
 }
 
 
-// Views: the overview, each wall straight on (= what its projector shows) as a visitor facing it sees it,
-// and the floor plan from above (corridor left to right, entrance at the bottom)
+// Views: walking through the space in first person (the default), the overview, each wall straight on
+// (= what its projector shows) as a visitor facing it sees it, and the floor plan from above
 export const VIEWS = [
-  { name: '', surf: null, up: up },
+  { name: '', surf: null, up: up, walk: true },
+  { name: 'Overview', surf: null, up: up, overview: true },
   { name: 'Wall 1', surf: SURF.wall1, up: up, size: [ROOM.W, ROOM.H] },
   { name: 'Wall 2', surf: SURF.wall2, up: up, size: [ROOM.W, ROOM.H] },
   { name: 'End wall (far)', surf: SURF.endFar, up: up, size: [ROOM.endW, ROOM.endH] },
@@ -71,7 +84,10 @@ export function fitCamera(aspect) {
   // Overview: standing at the near open end, between the corridor and the monumental wall, looking down
   // the corridor (in a corridor this long the far end is a vanishing point). It turns around a point a
   // little way ahead, so the touchpad orbit feels like looking around.
-  const o = VIEWS[0];
+  const w = VIEWS.find(v => v.walk);
+  w.refDist = ROOM.G * 1.4;                              // up close the walls still read as surfaces
+  w.farDepth = ROOM.W;
+  const o = VIEWS.find(v => v.overview);
   o.pos.set(0, ROOM.H * 0.6, ROOM.front + ROOM.endGap * 0.5);
   o.target.set(0, ROOM.H * 0.45, ROOM.front - ROOM.G * 3);
   o.refDist = ROOM.G;                                    // particles at the corridor's width away keep their size
@@ -90,9 +106,27 @@ export function fitCamera(aspect) {
 
 // Glide toward the current view, turned by the orbit (dt = Infinity jumps straight there).
 // The camera stays between the walls and above the mirror, so picking a wall keeps working.
+// Walking: the camera is the visitor's eyes; it glides there when switching views, then follows directly.
 const look = new THREE.Matrix4(), sph = new THREE.Spherical(), want = new THREE.Vector3(), wantQ = new THREE.Quaternion();
+const eyes = new THREE.Euler(0, 0, 0, 'YXZ');
+let arrived = false, lastView = -1;
 export function updateCamera(dt) {
-  const v = VIEWS[view.i], k = 1 - Math.exp(-dt * 3), clamp = THREE.MathUtils.clamp;
+  const v = VIEWS[view.i], clamp = THREE.MathUtils.clamp;
+  if (view.i !== lastView) { arrived = false; lastView = view.i; }
+  let k = 1 - Math.exp(-dt * 3);
+  if (v.walk) {
+    const bob = Math.sin(player.stride * 2.2) * 0.035 * Math.min(1, player.vel.length());
+    want.copy(player.pos).y += bob;
+    wantQ.setFromEuler(eyes.set(player.pitch, player.yaw, 0));
+    if (arrived) k = 1;
+    else if (camera.position.distanceTo(want) < 0.05 && camera.quaternion.angleTo(wantQ) < 0.01) arrived = true;
+    camera.position.lerp(want, k);
+    camera.quaternion.slerp(wantQ, k);
+    camera.updateMatrixWorld();
+    ROOM.refDist += (v.refDist - ROOM.refDist) * k;
+    ROOM.farDepth += (v.farDepth - ROOM.farDepth) * k;
+    return;
+  }
   sph.setFromVector3(want.subVectors(v.pos, v.target));
   sph.theta += orbit.yaw;
   if (orbit.pitch) sph.phi = clamp(sph.phi - orbit.pitch, 0.15, Math.PI - 0.15);   // (the plan looks straight down)
@@ -109,13 +143,44 @@ export function updateCamera(dt) {
   ROOM.farDepth += (v.farDepth * orbit.zoom - ROOM.farDepth) * k;
 }
 
-// The floor's footprint, invisible, marking where the mirror reflection may be drawn (stencil = 1)
+// The corridor's mirror floor: a dark surface that also marks where the reflection may be drawn
+// (stencil = 1). Drawn after the walls, so the reflection never shows through them.
 export function floorMask() {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(ROOM.G, ROOM.W).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false,
-      stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp }));
-  m.renderOrder = 0;
+    new THREE.MeshBasicMaterial({ color: 0x0d0d11, stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp }));
+  m.renderOrder = 0.5;
   return m;
+}
+
+// The interior as solid geometry, so walking through it feels enclosed: walls behind the projection
+// surfaces, the entrance corridor, the monumental walls, ceilings over the corridors (the end zones open
+// into the exhibition halls) and plain floors outside the mirror. Simple boxes: the space is rectilinear.
+export function roomSolids() {
+  const t = 0.3, mats = {
+    wall: new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }),   // behind the particles
+    ceiling: new THREE.MeshLambertMaterial(), floor: new THREE.MeshLambertMaterial(),
+  };
+  const group = new THREE.Group();
+  const box = (x0, x1, y0, y1, z0, z1, mat) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), mat);
+    m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    group.add(m);
+  };
+  const { halfW: w, H, front: f, entW, entL, zEnd, endW, endH } = ROOM, e = entW / 2;
+  box(-w - t, -w, 0, H, -f, -e, mats.wall); box(-w - t, -w, 0, H, e, f, mats.wall);   // Wall 1, around the entrance
+  box(w, w + t, 0, H, -f, f, mats.wall);                                             // Wall 2
+  for (const s of [-1, 1]) {
+    box(-w - entL, -w, 0, H, s > 0 ? e : -e - t, s > 0 ? e + t : -e, mats.wall);    // entrance corridor walls
+    box(-endW / 2, endW / 2, 0, endH, s > 0 ? zEnd : -zEnd - t, s > 0 ? zEnd + t : -zEnd, mats.wall);   // monumental walls
+    box(-endW / 2 - 2, endW / 2 + 2, -t, 0, s > 0 ? f : -zEnd - 1, s > 0 ? zEnd + 1 : -f, mats.floor);   // end zones' floor
+  }
+  box(-w - t, w + t, H, H + t, -f, f, mats.ceiling);                                 // corridor ceiling
+  box(-w - entL, -w, H, H + t, -e - t, e + t, mats.ceiling);                         // entrance ceiling
+  box(-w - entL, -w, -t, 0, -e, e, mats.floor);                                      // entrance floor
+  return { group, setTheme(room, mirrorFloor) {
+    mats.wall.color.set(room.wall); mats.ceiling.color.set(room.ceiling); mats.floor.color.set(room.floor);
+    mirrorFloor.material.color.set(room.mirror);
+  } };
 }
 
 // Hairline outlines: the two walls (Wall 1 in two parts around the entrance opening), the floor's open
