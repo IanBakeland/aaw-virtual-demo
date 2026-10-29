@@ -59,6 +59,14 @@ Shared helpers in `js/room.js`: `SURF` (wall1, wall2 with origin, axes, normal),
 
 ---
 
+## Branch `material-reveal` (2026-10-29)
+
+Everything as on `main`, plus: **selecting a material on a long wall turns that stretch into the material** (the Option C shapes and material DNA, `js/shapes.js`). Example: select *Cork* and about 6 m of wall around the hand becomes wood grain with knots and growth rings, its name small at the top; after `revealHold` 25 s it dissolves back.
+- **Transition:** particles are flung out of the hand into a whirling, flashing vortex and rain down into the material (and the reverse when dissolving), `revealIn`/`revealOut` 2.8 s.
+- **Information lives on the monumental walls:** a long-wall selection opens no card; instead the material beckons (pulsing glow) on both monumental walls, where selecting it opens its card.
+- **Several visitors** (`js/reveal.js`): up to 8 reveals at once, one slot each. Each particle has at most one target (texture `tTarget`). Overlapping reveals split the particles between them (the materials intertwine: e.g. a brass truss running through cork grain) and tint toward each other. When all slots are busy the oldest dissolves first and the newest waits ≤ 2.8 s; with more than four waiting the oldest requests are dropped. Re-selecting the same material in the same place extends it.
+- **Tested in the browser:** single reveal (cork), two overlapping (cork + brushed brass), 12 selections in 1.5 s (no errors, ~7 ms per selection), beacon on the far monumental wall. fps 71 with 8 reveals vs 77 without; short dip during a burst of selections. Not tested: real simultaneous hands (no camera).
+
 ## 3. Particles
 
 Two kinds, on all four walls (half per side, via the twin nodes): **formations** (cloud around a material, spread wider along the wall than up so neighbours overlap) and **bridges** (`CFG.filamentShare` 40%, wide filaments from each material to its *partner*: the nearest material of another category on the same wall). Stirred by visitors and echoes, they spring back.
