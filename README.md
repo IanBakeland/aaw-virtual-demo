@@ -71,7 +71,8 @@ How it fits in:
   the plaster (soft scallops) and leaves pools on the floor without burning the ceiling. The 6 around where
   you look are lit (`CFG.ceilingLights`), fading in and out as you walk; further away the fog takes over.
 - **Light from the projection**: 6 soft coloured point lights (`CFG.glowLights`) follow the material clouds
-  nearest to you, an active reveal first, just off the wall: their colour spills onto plaster, ceiling and floor.
+  nearest to you, just off the wall, always at the same soft intensity (touching or revealing a material doesn't
+  light it up): their colour spills onto plaster, ceiling and floor.
 - **Fill**: a hemisphere light (`CFG.ambient`); from below it stands in for light bounced off the floor, which
   keeps the ceiling's panels and seams readable. Ambient occlusion maps (pits, pores, seams) give the texture
   depth in that soft light.
