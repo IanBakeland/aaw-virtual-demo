@@ -222,9 +222,10 @@ function lightPool(count, range, spot = false) {
     },
   };
 }
-// The particles light the room: soft coloured lights follow the material clouds nearest to the visitor
-// (an active reveal first), just off the wall, so their light grazes the plaster, reaches the ceiling and
-// leaves highlights on the polished floor that move as you walk.
+// The particles light the room: soft coloured lights follow the material clouds nearest to the visitor,
+// just off the wall, so their light grazes the plaster, reaches the ceiling and leaves highlights on the
+// polished floor that move as you walk. Always the same soft intensity: touching or revealing a material
+// doesn't put a light on it.
 const glow = lightPool(CFG.glowLights, CFG.glowRange);
 // The recessed ceiling lights, gallery wall-washers: a wide, soft cone down along the nearest wall, so the
 // light grazes the plaster and leaves a pool on the floor without burning the ceiling around the fixture.
@@ -235,19 +236,15 @@ let lightPick = 0;
 function updateLight(dt) {
   if ((lightPick -= dt) <= 0) {
     lightPick = 0.3;
-    const near = [...reveals.active().map(r => r.node),
-      ...nodes.map(n => [n, n.pos.distanceToSquared(camera.position)]).filter(([, d]) => d < 1600).sort((a, b) => a[1] - b[1]).map(([n]) => n)];
+    const near = nodes.map(n => [n, n.pos.distanceToSquared(camera.position)]).filter(([, d]) => d < 1600)
+      .sort((a, b) => a[1] - b[1]).map(([n]) => n);
     const chosen = [];
     for (const n of near) {
       if (chosen.length === CFG.glowLights) break;
       if (!chosen.includes(n) && chosen.every(c => c.pos.distanceTo(n.pos) > 3)) chosen.push(n);
     }
-    glow.assign(chosen.map(n => {
-      const revealed = reveals.active().find(r => r.node === n);
-      return { key: n, color: CATEGORIES[n.cat].col,
-        pos: lightAt.copy(n.pos).addScaledVector(n.surf.n, 0.6).setY(clamp(n.pos.y, 1.2, ROOM.H - 0.6)).clone(),
-        intensity: CFG.glowIntensity * (1 + n.heat + (revealed ? revealed.morph * 1.5 : 0)) };
-    }));
+    glow.assign(chosen.map(n => ({ key: n, color: CATEGORIES[n.cat].col, intensity: CFG.glowIntensity,
+      pos: lightAt.copy(n.pos).addScaledVector(n.surf.n, 0.6).setY(clamp(n.pos.y, 1.2, ROOM.H - 0.6)).clone() })));
     focus.setFromMatrixColumn(camera.matrixWorld, 2).multiplyScalar(-8).add(camera.position);   // a little ahead of you
     ceilingLight.assign([...solids.fixtures].sort((a, b) => a.distanceToSquared(focus) - b.distanceToSquared(focus))
       .slice(0, CFG.ceilingLights).map(p => ({ key: p, color: warm, intensity: CFG.ceilingIntensity,
