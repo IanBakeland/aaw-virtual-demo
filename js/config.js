@@ -29,7 +29,7 @@ export const CFG = {
   wallTile: 2.4, floorTile: 3.1,   // metres per texture tile (detail); the colour variation repeats ~4× wider
   beamEvery: 6,         // metres between the beams under the corridor ceiling
   ambient: 0.8,         // soft fill light (dark materials keep it dark); the ceiling lights and particles do the rest
-  lightEvery: 3,        // metres between the recessed ceiling lights (two staggered rows along the walls)
+  lightEvery: 3,        // metres between the recessed ceiling lights (one row down the middle)
   ceilingLights: 6, ceilingIntensity: 60, ceilingRange: 8,   // the lit ones: those around where you look (range in metres)
   ceilingCone: 1.05,    // half-angle of their soft cone (radians)
   maxPixelRatio: 1.5,   // render resolution cap on high-DPI screens: the lit room is fill-heavy (2× ≈ 15% slower)

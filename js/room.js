@@ -187,12 +187,12 @@ export function roomSolids(anisotropy = 8) {
   for (let z = -f + CFG.beamEvery * k / 2; z < f; z += CFG.beamEvery * k)            // its beams
     box(-w, w, H - 0.18 * k, H, z - 0.12 * k, z + 0.12 * k, mats.ceiling);
   box(-w - entL, -w, H, H + t, -e - t, e + t, mats.ceiling);                         // entrance ceiling
-  // Recessed ceiling lights, gallery-style: two staggered rows close to the walls, every lightEvery metres
-  // between the beams, so their light grazes down the plaster; two more in the entrance corridor. The
-  // fixtures are small and dim; the light itself comes from a pool of lights near the visitor (main.js).
-  const fixtures = [], inset = 0.45 * k;
-  for (let i = 0, z = -f + CFG.lightEvery * k / 2; z < f; i++, z += CFG.lightEvery * k)
-    fixtures.push(new THREE.Vector3(i % 2 ? w - inset : -w + inset, H, z));
+  // Recessed ceiling lights: one row down the middle of the corridor, every lightEvery metres between the
+  // beams (their wide cone still reaches both walls, at an angle that shows the plaster); two more in the
+  // entrance corridor. The fixtures are small and dim; the light itself comes from a pool of lights near
+  // the visitor (main.js).
+  const fixtures = [];
+  for (let z = -f + CFG.lightEvery * k / 2; z < f; z += CFG.lightEvery * k) fixtures.push(new THREE.Vector3(0, H, z));
   for (const x of [-w - entL / 3, -w - entL * 2 / 3]) fixtures.push(new THREE.Vector3(x, H, 0));
   const fixtureMat = new THREE.MeshBasicMaterial();
   const lamps = new THREE.InstancedMesh(new THREE.CircleGeometry(0.07 * k, 20).rotateX(Math.PI / 2), fixtureMat, fixtures.length);
