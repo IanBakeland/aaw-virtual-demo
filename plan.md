@@ -66,7 +66,7 @@ Shared helpers in `js/room.js`: `SURF` (wall1, wall2 with origin, axes, normal),
 - *B, The Loom:* every material is one thread running the whole length; the weave changes along the way. Coherent, but everything becomes textile: stone, metal and glass lose their own nature.
 - *C, Material Cycle* (chosen): two poles and a spectrum in counterpoint, with one circulation through the whole space. Most specific to this architecture, gives scale contrast and voids instead of repetition, keeps every material's own behaviour, and fits the existing GPU system.
 
-**The idea.** The far monumental wall is the pole of **Mass** (stone strata, crystallising: glass veins running through them). The near one is the pole of **Growth** (bio-based: branching trees rising into a canopy). The corridor between them is one continuous spectrum, *mineral → engineered → grown*:
+**The idea.** The corridor is one continuous spectrum from the far monumental wall to the near one, *mineral → engineered → grown*:
 
 | m from far end | Material | Shape (score.js) | Wall 1 | Wall 2 |
 |---|---|---|---|---|
@@ -82,10 +82,11 @@ Shared helpers in `js/room.js`: `SURF` (wall1, wall2 with origin, axes, normal),
 - **Materials run into each other:** in a 2.5 m zone at every border the next material's shape appears inside the previous one (truss inside strata, threads inside the facade, growth inside the grain), colours tinted toward the neighbour.
 - **Behaviour from the material DNA** (`dna` per category in materials.js, per particle in the `tParam` texture): stone, metal and the facade are stiff and almost still; glass larger and see-through; textile waves gently; bio has the most turbulence.
 - **The circulation:** one loop through the whole space (far wall → Wall 1 → near wall → Wall 2 → back, 182 m). Two slow waves travel it at about walking pace (`pulsePeriod` 120 s); where a wave passes, structures loosen and brighten, then settle back. Both waves meet at the centre on both walls at once.
-- **Materials for the cards:** each of the 33 materials has one spot inside its own stretch (alternating walls); the poles carry their own materials. Echo between facing walls and between the poles stays.
+- **The monumental walls stay as on `main`** (user decision, 2026-10-29): each carries the full set of the 7 categories as clouds of their materials, with bridges whose colour runs from one material into its neighbour; both are identical (twins 90 m apart, echoing each other) and keep the original freely folding behaviour. (A first version made them two different poles, Mass and Growth; replaced.)
+- **Materials for the cards:** each of the 33 materials has one spot inside its own stretch of the corridor (alternating walls), and all 33 sit on both monumental walls in their category's cloud. Echo between facing walls and between the monumental walls stays.
 - Data: no repeated sets anymore (the earlier repeating layout on `main` is replaced on this branch). 410k particles, 65–75 fps measured in the browser pane.
 
-**Tested in the browser (2026-10-29):** every stretch close up on both walls, both poles, the overview, the wave passing (74 m, Wall 1), console clean. Not yet: sound tuned to the spectrum, real projection hardware, a long idle run.
+**Tested in the browser (2026-10-29):** every stretch close up on both walls, both monumental walls, the overview, the wave passing (74 m, Wall 1), console clean. Not yet: sound tuned to the spectrum, real projection hardware, a long idle run.
 
 ---
 

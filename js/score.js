@@ -4,8 +4,7 @@ import { ROOM, SURF } from './room.js';
 import { rand, gauss, clamp } from './utils.js';
 
 // ─── The score: one composition for the whole 90 m ("Material Cycle") ──────
-// The far monumental wall is the pole of Mass (stone: compressed, crystallising), the near one the pole
-// of Growth (bio-based: branching). The corridor between them is one continuous spectrum,
+// The corridor is one continuous spectrum from the far monumental wall to the near one,
 // mineral → engineered → grown, with Surfaces & Tech at the centre, facing the entrance, where every
 // material assembles into architecture. Both walls follow the spectrum in counterpoint: where one is
 // monumental the other is fine-grained or holds its breath (a void), so the eye keeps crossing the
@@ -180,11 +179,21 @@ const WALLS = [SURF.wall1, SURF.wall2].map((surf, w) => {
   secs[0].compress = true;   // strata squeezed toward the pole of Mass
   return { surf, secs, weight: secs.reduce((t, s) => t + s.weight, 0) };
 });
-// The poles: Mass (stone strata with glass crystallising out of them), Growth (a canopy rooted in grain)
-const ENDS = [
-  [SURF.endFar, [[section(STONE, 0, ROOM.endW, strata, 'M', ROOM.endH), 0.7], [section(GLASS, ROOM.endW * 0.2, ROOM.endW * 0.8, crystal, 'M', ROOM.endH), 0.3]]],
-  [SURF.endNear, [[section(BIO, 0, ROOM.endW, growth, 'M', ROOM.endH), 0.8], [section(WOOD, 0, ROOM.endW, fibres, 'F', ROOM.endH), 0.2]]],
-];
+// The monumental walls: each carries the full set, side by side, as one cloud per category made of its
+// materials, with bridges to the nearest material of a neighbouring category whose colour runs from one
+// to the other. Both walls are the same (twins 90 m apart, echoing each other).
+const END_CLOUDS = CATEGORIES.flatMap((c, cat) => {
+  const cu = ROOM.endW * (cat + 0.5) / CATEGORIES.length, cv = ROOM.endH * (0.5 + (rand() - 0.5) * 0.3);
+  return c.items.map(item => ({ item, cat, a: cu + gauss() * 0.45, b: cv + gauss() * 0.55 * ROOM.endH / ROOM.H, sigma: 0.35 + rand() * 0.35 }));
+});
+for (const n of END_CLOUDS) {
+  let bd = Infinity;
+  for (const m of END_CLOUDS) {
+    const d = m.cat !== n.cat ? Math.hypot(m.a - n.a, m.b - n.b) : Infinity;
+    if (d < bd) { bd = d; n.partner = m; }
+  }
+}
+const CLOUD_DNA = { stiff: 1, fold: 1, flow: 1, size: 1, alpha: 1 };   // the original, freely folding behaviour
 
 // ─── The circulation ────────────────────────────────────────────────────────
 // One loop through the whole space: far wall → Wall 1 → near wall → Wall 2 → back. A slow wave travels
@@ -217,23 +226,30 @@ function sampleWall({ surf, secs, weight }) {
     return particle(surf, p, use.cat, (swap ? s : other).cat, w);
   }
 }
-function sampleEnd([surf, parts]) {
+function sampleEnd(surf) {
   for (;;) {
-    const [s] = rand() < parts[0][1] ? parts[0] : parts[1], p = s.gen.gen(s, s.a0 + rand() * (s.a1 - s.a0));
-    if (!p || p[0] < 0 || p[0] > ROOM.endW || p[1] < 0 || p[1] > ROOM.endH) continue;
-    return particle(surf, p, s.cat, s.cat, 0);
+    const n = END_CLOUDS[rand() * END_CLOUDS.length | 0];
+    let a, b, mix = 0;
+    if (rand() > 0.4) { a = n.a + gauss() * n.sigma * 1.8; b = n.b + gauss() * n.sigma; }   // the material's cloud
+    else {                                                                                 // a bridge to its partner
+      mix = rand();
+      a = n.a + (n.partner.a - n.a) * mix + gauss() * 0.35;
+      b = n.b + (n.partner.b - n.b) * mix + gauss() * 0.35;
+    }
+    if (a < 0 || a > ROOM.endW || b < 0 || b > ROOM.endH) continue;
+    return { surf, a, b, catA: n.cat, catB: n.partner.cat, mix, dna: CLOUD_DNA, L: loopL(surf, a) };
   }
 }
 // One particle of the composition: { surf, a, b, catA, catB, mix, dna, L }
 export function sampleParticle() {
   const r = rand();
-  if (r < CFG.endShare) return sampleEnd(ENDS[0]);
-  if (r < 2 * CFG.endShare) return sampleEnd(ENDS[1]);
+  if (r < CFG.endShare) return sampleEnd(SURF.endFar);
+  if (r < 2 * CFG.endShare) return sampleEnd(SURF.endNear);
   return sampleWall(rand() * (WALLS[0].weight + WALLS[1].weight) < WALLS[0].weight ? WALLS[0] : WALLS[1]);
 }
 
 // Where each material can be opened (a card): once, inside its own stretch of the spectrum, alternating
-// between the walls. The poles carry their own materials.
+// between the walls, and on both monumental walls in its category's cloud.
 export function materialSpots() {
   const spots = [];
   for (const [cat, m0, m1] of SPECTRUM) {
@@ -244,7 +260,6 @@ export function materialSpots() {
       spots.push({ item, cat, surf, a, b: ROOM.H * (0.4 + rand() * 0.25) });
     });
   }
-  for (const [surf, cat] of [[SURF.endFar, STONE], [SURF.endNear, BIO]])
-    CATEGORIES[cat].items.forEach((item, j, items) => spots.push({ item, cat, surf, a: ROOM.endW * (j + 0.5) / items.length, b: ROOM.endH * 0.5 }));
+  for (const surf of [SURF.endFar, SURF.endNear]) for (const { item, cat, a, b } of END_CLOUDS) spots.push({ item, cat, surf, a, b });
   return spots;
 }
