@@ -40,6 +40,13 @@ uniform float uTime;
 uniform vec3 uO1, uN1, uO2, uN2;   // walls: a point on it, normal into the room
 uniform vec3 uBox;                 // half-size of the room, centred above the middle of the floor
 uniform float uEntrance;           // half-width of the entrance opening in the middle of Wall 1 (z = 0)
+uniform float uPulse, uLoop, uPulseW;   // the circulation wave (see score.js): position on the loop, loop length, width
+// how strongly the wave is passing a point at place L (0..1) on the loop; two waves, half a loop apart
+float pulseAt(float L){
+  float d1 = abs(L - uPulse), d2 = abs(L - fract(uPulse + 0.5));
+  float d = min(min(d1, 1.0 - d1), min(d2, 1.0 - d2)) * uLoop / uPulseW;
+  return exp(-d * d);
+}
 uniform vec3 uEnd;                 // monumental walls: z (±), half-width, height
 uniform vec4 uEcho[2];             // each hand mirrored onto the opposite wall: xyz = position, w = strength
 uniform float uEchoR;              // reach of an echo
@@ -66,7 +73,7 @@ vec3 onWall(vec3 p, float w){
 
 export const velShader = /* glsl */`
 uniform float uDt, uEchoK;
-uniform sampler2D tHome;
+uniform sampler2D tHome, tParam;
 uniform vec4 uHand[2];       // xyz = position, w = active
 uniform vec3 uHandVel[2];
 uniform float uPinch[2];
@@ -80,13 +87,18 @@ void main(){
   vec4 P = texture2D(texturePosition, uv), V = texture2D(textureVelocity, uv), H = texture2D(tHome, uv);
   vec3 p = P.xyz, v = V.xyz;
   float seed = P.w, attach = V.w;
+  // its material's DNA (stiffness, folding, turbulence) and its place on the loop: the circulation
+  // wave loosens whatever it passes, which then settles back into shape
+  vec4 M = texture2D(tParam, uv);
+  float wave = pulseAt(M.w);
+  float fold = uFold * M.y * (1.0 + 1.5 * wave), flow = uFlow * M.z * (1.0 + 2.0 * wave), homeK = uHomeK * M.x;
 
-  // rest shape: the web displaced by slow, coherent noise → folding sheets
+  // rest shape: the material's structure displaced by slow, coherent noise → folding
   vec3 ft = vec3(uTime * uFoldSpeed, 0.0, uTime * uFoldSpeed * 0.7);
-  vec3 rest = H.xyz + snoise3(H.xyz * uFoldScale + ft) * uFold
-                    + snoise3(H.xyz * uFoldScale * 2.3 + 11.0 + ft * 1.6) * uFold * 0.35;
-  vec3 f = curl(p * uNoiseScale + vec3(0.0, 0.0, uTime * uNoiseSpeed)) * uFlow;
-  f += (rest - p) * uHomeK * (1.0 - attach);
+  vec3 rest = H.xyz + snoise3(H.xyz * uFoldScale + ft) * fold
+                    + snoise3(H.xyz * uFoldScale * 2.3 + 11.0 + ft * 1.6) * fold * 0.35;
+  vec3 f = curl(p * uNoiseScale + vec3(0.0, 0.0, uTime * uNoiseSpeed)) * flow;
+  f += (rest - p) * homeK * (1.0 - attach);
 
   // hands stir the fluid and pick up particles
   float inf = 0.0, best = 1e9; vec3 hand = vec3(0.0); float pinch = 0.0;
@@ -151,17 +163,16 @@ ${WALLS}
 uniform vec3 uCatColor[${N}];
 attribute vec2 ref;
 attribute float rnd;
+attribute vec3 aMat;    // colour category, neighbour category it runs into, mix
+attribute vec3 aLook;   // size, opacity (material DNA), place on the circulation loop
 varying vec3 vColor;
 varying float vAlpha;
 void main(){
   vec4 P = texture2D(tPos, ref), V = texture2D(tVel, ref), H = texture2D(tHome, ref);
-  // own material spot (memory, glow, category, partner) and its partner of a neighbouring category
-  vec4 S = texture2D(tNodes, vec2((H.w + 0.5) / uNodes, 0.25)), Q = texture2D(tNodes, vec2((S.a + 0.5) / uNodes, 0.25));
-  vec3 A = texture2D(tNodes, vec2((H.w + 0.5) / uNodes, 0.75)).xyz, AB = texture2D(tNodes, vec2((S.a + 0.5) / uNodes, 0.75)).xyz - A;
-  float mem = S.r, glow = S.g;
-  // materials blend: the further a particle has drifted toward the neighbouring category, the more it takes its colour
-  float bl = smoothstep(0.0, 1.0, clamp(dot(P.xyz - A, AB) / max(dot(AB, AB), 1e-4), 0.0, 1.0));
-  vec3 base = mix(uCatColor[int(S.b + 0.5)], uCatColor[int(Q.b + 0.5)], bl);
+  vec4 S = texture2D(tNodes, vec2((H.w + 0.5) / uNodes, 0.5));   // its material spot: memory, glow
+  float mem = S.r, glow = S.g, wave = pulseAt(aLook.z);
+  // its material's colour, tinted toward the neighbouring material it runs into
+  vec3 base = mix(uCatColor[int(aMat.x + 0.5)], uCatColor[int(aMat.y + 0.5)], aMat.z);
   // fake volumetric light: particles flowing toward the light are lighter, others sink toward the background
   vec3 dir = V.xyz / (length(V.xyz) + 1e-4);
   float t = clamp(0.35 + 0.6 * rnd + 0.35 * dot(dir, normalize(vec3(-0.4, 0.7, 0.55))), 0.0, 1.0);
@@ -171,13 +182,14 @@ void main(){
   col = mix(col, uLight, glow * 0.25);                       // touched, or echoing the other wall
   float ring = clamp(echoRings(P.xyz), 0.0, 1.0);            // the echo made visible: crests light up
   col = mix(col, uLight, ring * 0.55);
+  col = mix(col, uLight, wave * 0.3);                        // the circulation wave passing
   vec4 mv = modelViewMatrix * vec4(P.xyz, 1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = min(uSize * uPR * (0.45 + rnd) * (1.0 + mem * 0.7 + glow * 0.3 + ring * 0.5) * (uRefDist / -mv.z),
+  gl_PointSize = min(uSize * uPR * aLook.x * (0.45 + rnd) * (1.0 + mem * 0.7 + glow * 0.3 + ring * 0.5 + wave * 0.4) * (uRefDist / -mv.z),
                      uSize * uPR * 4.0);                  // close to the camera: grain, not blobs
   float fog = smoothstep(uFog.x, uFog.y, -mv.z);             // far particles fade into the room
   float w = wallOf(H.xyz);
-  vAlpha = mix(0.85, 0.4, fog) * (w == 0.0 ? uWallAlpha.x : w == 1.0 ? uWallAlpha.y : w == 2.0 ? uWallAlpha.z : uWallAlpha.w);
+  vAlpha = mix(0.85, 0.4, fog) * aLook.y * (w == 0.0 ? uWallAlpha.x : w == 1.0 ? uWallAlpha.y : w == 2.0 ? uWallAlpha.z : uWallAlpha.w);
   // only what lands inside a wall is projected: soft cut-off at the edges
   float outside;
   if (w < 1.5) { vec3 q = abs(P.xyz - vec3(0.0, uBox.y, 0.0)) - uBox; outside = max(max(q.x, q.y), q.z); }

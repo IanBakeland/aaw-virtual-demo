@@ -29,7 +29,7 @@ export const CATEGORIES = [
     ['Clay brick', 'Fired clay units: a traditional facade material, now often reclaimed and reused.'],
     ['Zellige', 'Hand-cut glazed terracotta tiles whose uneven surfaces play with the light.'] ] },
   { name: 'Wood', colors: { light: LC.orangeVif, dark: LC.orangeVif },
-    dna: { stiff: 1.3, fold: 0.35, flow: 0.55, size: 0.9, alpha: 0.95 }, items: [
+    dna: { stiff: 1.3, fold: 0.12, flow: 0.5, size: 0.9, alpha: 0.95 }, items: [
     ['Oak parquet', 'Solid or engineered oak strips laid in patterns such as herringbone or chevron.'],
     ['CLT panels', 'Cross-laminated timber: glued layers of boards that form load-bearing walls and floors.'],
     ['Cork', 'Bark harvested without felling the tree. Warm, acoustic and naturally fire-resistant.'],
@@ -42,19 +42,19 @@ export const CATEGORIES = [
     ['Brushed brass', 'A copper-zinc alloy with a satin finish that develops a warm patina over time.'],
     ['Zinc cladding', 'Durable roofing and facade sheet that weathers to a soft blue-grey.'] ] },
   { name: 'Glass & Light', colors: { light: LC.bleuCeruleen31, dark: LC.blancIvoire },
-    dna: { stiff: 1.0, fold: 0.3, flow: 0.5, size: 1.5, alpha: 0.5 }, items: [
+    dna: { stiff: 1.0, fold: 0.2, flow: 0.5, size: 1.5, alpha: 0.5 }, items: [
     ['Smart glass', 'Glazing that switches from clear to opaque at the press of a button.'],
     ['Glass block', 'Hollow glass units that let light through while keeping privacy.'],
     ['Linear lighting', 'Continuous LED profiles built into ceilings, walls and furniture.'],
     ['Daylight systems', 'Light shelves, tubes and louvres that bring daylight deeper into a building.'] ] },
   { name: 'Textile & Acoustics', colors: { light: LC.rougeVermillon31, dark: LC.rougeVermillon31 },
-    dna: { stiff: 0.9, fold: 0.6, flow: 0.8, size: 0.9, alpha: 0.9 }, items: [
+    dna: { stiff: 0.9, fold: 0.15, flow: 0.6, size: 0.9, alpha: 0.9 }, items: [
     ['Wool felt', 'Compressed wool fibres: soft, sound-absorbing and naturally flame-retardant.'],
     ['Acoustic baffles', 'Suspended panels that tame reverberation in open offices and halls.'],
     ['Woven facade mesh', 'Stainless steel or fibre mesh that gives a facade the depth of a textile.'],
     ['Recycled PET textile', 'Fabrics and panels made from recycled plastic bottles.'] ] },
   { name: 'Bio-based', colors: { light: LC.vertOliveVif, dark: LC.vertOliveVif },
-    dna: { stiff: 0.7, fold: 0.8, flow: 1.1, size: 1.0, alpha: 0.9 }, items: [
+    dna: { stiff: 0.7, fold: 0.3, flow: 1.1, size: 1.0, alpha: 0.9 }, items: [
     ['Mycelium panels', 'Grown from fungal roots and agricultural waste. Light, insulating and compostable.'],
     ['Hempcrete', 'Hemp shiv mixed with lime: a breathable wall material that stores carbon.'],
     ['Rammed earth', 'Layers of compacted soil forming massive, thermally stable walls.'],

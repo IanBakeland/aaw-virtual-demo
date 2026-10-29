@@ -7,7 +7,10 @@ export const CFG = {
   gap: 5,               // distance between the walls
   wallL: 84, wallH: 3.5, // corridor wall length and height: the end walls stand 90 m apart (84 + 2 × endGap)
   entranceW: 2.5, entranceL: 6,   // side corridor joining the middle of Wall 1: width, length (plain walls)
-  setLength: 12,       // metres of corridor per full set of the 7 categories (they repeat along it)
+  // the composition (score.js)
+  endShare: 0.06,       // share of particles on each monumental wall
+  pulsePeriod: 120,     // seconds for the wave to travel the whole loop (182 m: about walking pace)
+  pulseWidth: 6,        // metres
   endGap: 3, endWallW: 7, endWallH: 3,   // the two monumental walls across the open ends (max 7 × 3 m): distance from the end, size
   unitsPerMetre: 2,     // world units per metre (particle tuning below is in world units)
   fov: 55,              // vertical field of view (degrees)
@@ -24,7 +27,6 @@ export const CFG = {
   homeK: 3,           // pull back to the (folded) place in the web
   drag: 2.2,
   maxSpeed: 7,
-  filamentShare: 0.4,   // share of particles on the bridges between neighbouring categories
   // the two walls react to each other
   echo: 0.6,            // how strongly a touched material glows in its twin on the opposite wall
   echoRipple: 3,        // strength of the rings spreading opposite a hand

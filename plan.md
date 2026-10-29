@@ -59,17 +59,33 @@ Shared helpers in `js/room.js`: `SURF` (wall1, wall2 with origin, axes, normal),
 
 ---
 
-## 3. Particles
+## 3. The composition: "Material Cycle" (Option C, branch `option-c`, 2026-10-29)
 
-Two kinds, on all four walls (half per side, via the twin nodes): **formations** (cloud around a material, spread wider along the wall than up so neighbours overlap) and **bridges** (`CFG.filamentShare` 40%, wide filaments from each material to its *partner*: the nearest material of another category on the same wall). Stirred by visitors and echoes, they spring back.
+**Three directions were weighed** for the full 90 m:
+- *A, Stratigraphy:* the corridor as a geological section, raw matter → building part. Strong start, but linear; both walls tell the same story; the end walls don't relate.
+- *B, The Loom:* every material is one thread running the whole length; the weave changes along the way. Coherent, but everything becomes textile: stone, metal and glass lose their own nature.
+- *C, Material Cycle* (chosen): two poles and a spectrum in counterpoint, with one circulation through the whole space. Most specific to this architecture, gives scale contrast and voids instead of repetition, keeps every material's own behaviour, and fits the existing GPU system.
 
-**Blending (2026-10-29):** a particle's colour is mixed between its own category and its partner's by where it currently is along the line between the two (`pointsVertex`, node texture row 1 = positions). Bridges show a gradient, overlapping clouds mix, and stirring particles toward a neighbour changes their colour live.
+**The idea.** The far monumental wall is the pole of **Mass** (stone strata, crystallising: glass veins running through them). The near one is the pole of **Growth** (bio-based: branching trees rising into a canopy). The corridor between them is one continuous spectrum, *mineral → engineered → grown*:
 
-**Density:** default `?n=640` ≈ 410k particles (68–77 fps measured in the browser pane on this Mac with the mirror on); `?n=448` ≈ 200k for slower machines. Point size is capped near the camera (grain, not blobs).
+| m from far end | Material | Shape (score.js) | Wall 1 | Wall 2 |
+|---|---|---|---|---|
+| 0–12 | Stone & Ceramics | strata, compressed toward the pole, shifted by faults | monumental | fine |
+| 12–22 | Metal | truss: diagonals, chords, posts (tension) | fine | monumental |
+| 22–32 | Glass & Light | broken crystal lattice, see-through | **void** | monumental |
+| 32–52 | Surfaces & Tech | modular facade where *every* material takes its place, panel by panel: the centre, facing the entrance | monumental | monumental |
+| 52–62 | Textile & Acoustics | basket weave: warp or weft on top at every crossing | fine | monumental |
+| 62–74 | Wood | grain lines bending around knots, with growth rings | monumental | **void** |
+| 74–84 | Bio-based | branching growth / mycelium | fine | fine |
 
-*Superseded 2026-10-29:* travellers (Wall 1 → floor → Wall 2), the Wall 2 structure frame and its build cycle, and the `tMeta` texture were removed with the concept change.
+- **Counterpoint:** where one wall is monumental the other is fine or holds its breath (a void), so the eye keeps crossing the corridor; only the centre is monumental on both sides (the climax, where visitors enter).
+- **Materials run into each other:** in a 2.5 m zone at every border the next material's shape appears inside the previous one (truss inside strata, threads inside the facade, growth inside the grain), colours tinted toward the neighbour.
+- **Behaviour from the material DNA** (`dna` per category in materials.js, per particle in the `tParam` texture): stone, metal and the facade are stiff and almost still; glass larger and see-through; textile waves gently; bio has the most turbulence.
+- **The circulation:** one loop through the whole space (far wall → Wall 1 → near wall → Wall 2 → back, 182 m). Two slow waves travel it at about walking pace (`pulsePeriod` 120 s); where a wave passes, structures loosen and brighten, then settle back. Both waves meet at the centre on both walls at once.
+- **Materials for the cards:** each of the 33 materials has one spot inside its own stretch (alternating walls); the poles carry their own materials. Echo between facing walls and between the poles stays.
+- Data: no repeated sets anymore (the earlier repeating layout on `main` is replaced on this branch). 410k particles, 65–75 fps measured in the browser pane.
 
-All counts come from `CFG`; total stays at `CFG.size²` (default 448² ≈ 200k, `?n=256` fallback). Measure fps before raising anything.
+**Tested in the browser (2026-10-29):** every stretch close up on both walls, both poles, the overview, the wave passing (74 m, Wall 1), console clean. Not yet: sound tuned to the spectrum, real projection hardware, a long idle run.
 
 ---
 

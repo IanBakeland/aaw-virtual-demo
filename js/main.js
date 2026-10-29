@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { GPUComputationRenderer } from 'three/addons/misc/GPUComputationRenderer.js';
 import { CFG, THEMES } from './config.js';
 import { CATEGORIES, PARTNER } from './materials.js';
-import { rand, gauss, clamp, setMsg } from './utils.js';
+import { rand, clamp, setMsg } from './utils.js';
 import { nodes, hands } from './state.js';
 import { camera, ROOM, SURF, VIEWS, view, orbit, surfacePoint, pick, fitCamera, updateCamera, roomEdges, floorMask } from './room.js';
 import { velShader, posShader, pointsVertex, pointsFragment } from './shaders.js';
+import { sampleParticle, materialSpots, LOOP } from './score.js';
 import { swatch, swatchCache } from './swatch.js';
 import { track, video, toggleTracking, detectHands } from './tracking.js';
 import { sound, toggleSound, updateSound, chime } from './sound.js';
@@ -20,66 +21,40 @@ const scene = new THREE.Scene();
 const edges = roomEdges();
 scene.add(edges);
 
-// ─── The web: materials as clouds on the walls, links as filaments ──────────
-// Along the corridor the categories repeat, a full set every ~CFG.setLength metres, on both halves of
-// Wall 1 around the entrance. The far monumental wall carries one full set.
+// ─── The composition: material spots and particles, both from the score (score.js) ───
 CATEGORIES.forEach(c => { c.col = new THREE.Color(); });   // set per theme in applyTheme
-function addCluster(surf, ci, cu, h) {   // all materials of category ci around spot cu on a wall of height h
-  const cv = h * (0.5 + (rand() - 0.5) * 0.3);
-  for (const [name, desc, image] of CATEGORIES[ci].items) nodes.push({
-    name, desc, image, cat: ci, surf, mem: 0, heat: 0, opens: 0,
-    pos: surfacePoint(surf, cu + gauss() * 0.45, cv + gauss() * 0.55 * h / ROOM.H),
-    sigma: 0.35 + rand() * 0.35,
-  });
-}
-const half = (ROOM.W - ROOM.entW) / 2, nCat = CATEGORIES.length;
-const perHalf = Math.max(1, Math.round(half / CFG.unitsPerMetre / CFG.setLength)) * nCat;
-for (let s = 0; s < 2 * perHalf; s++)
-  addCluster(SURF.wall1, s % nCat, s < perHalf ? half * (s + 0.5) / perHalf : ROOM.W - half + half * (s - perHalf + 0.5) / perHalf, ROOM.H);
-for (let ci = 0; ci < nCat; ci++) addCluster(SURF.endFar, ci, ROOM.endW * (ci + 0.5) / nCat, ROOM.endH);
-// Wall 2 and the near monumental wall carry the same materials at the same spots: every material has
-// a twin directly opposite (across the corridor, or 90 m away at the other end)
-const TWIN = new Map([[SURF.wall1, SURF.wall2], [SURF.endFar, SURF.endNear]]);
-for (const n of nodes.slice()) {
-  const surf = TWIN.get(n.surf);
-  n.twin = { ...n, surf, pos: n.pos.clone().sub(n.surf.o).add(surf.o), twin: n };
-  nodes.push(n.twin);
-}
-// Materials blend into each other: every material leans toward its nearest neighbour of another
-// category on the same wall. A wide filament bridges the two, and particles take on the colour of
-// whichever side they drift to (see pointsVertex).
+for (const { item: [name, desc, image], cat, surf, a, b } of materialSpots())
+  nodes.push({ name, desc, image, cat, surf, a, mem: 0, heat: 0, opens: 0, pos: surfacePoint(surf, a, b) });
 nodes.forEach((n, i) => { n.i = i; });
-for (const n of nodes) {
-  let bd = Infinity;
-  for (const m of nodes) {
-    const d = m.surf === n.surf && m.cat !== n.cat ? n.pos.distanceTo(m.pos) : Infinity;
-    if (d < bd) { bd = d; n.partner = m; }
-  }
-}
-const links = nodes.map(n => [n.i, n.partner.i]);
+const nearestSpot = (surf, a) => {
+  let best = null, bd = Infinity;
+  for (const n of nodes) if (n.surf === surf && Math.abs(n.a - a) < bd) { bd = Math.abs(n.a - a); best = n; }
+  return best;
+};
+// every spot has a twin directly opposite: across the corridor, or 90 m away on the other monumental wall
+const OPPOSITE = new Map([[SURF.wall1, SURF.wall2], [SURF.wall2, SURF.wall1], [SURF.endFar, SURF.endNear], [SURF.endNear, SURF.endFar]]);
+for (const n of nodes) n.twin = nearestSpot(OPPOSITE.get(n.surf), n.a);
 
 // ─── GPU simulation ─────────────────────────────────────────────────────────
+// Per particle: home (where it belongs, + its material spot for memory and glow), behaviour (its
+// material DNA + where it lies on the circulation loop), and for the renderer its colours and look.
 const SIZE = CFG.size, COUNT = SIZE * SIZE;
 const gpu = new GPUComputationRenderer(SIZE, SIZE, renderer);
 const pos0 = gpu.createTexture(), vel0 = gpu.createTexture();
-const homeData = new Float32Array(COUNT * 4), off = new THREE.Vector3();
+const homeData = new Float32Array(COUNT * 4), paramData = new Float32Array(COUNT * 4);
+const matData = new Float32Array(COUNT * 3), lookData = new Float32Array(COUNT * 3), off = new THREE.Vector3();
 for (let i = 0; i < COUNT; i++) {
-  let mi;
-  if (rand() > CFG.filamentShare) {
-    mi = rand() * nodes.length | 0;
-    const n = nodes[mi];
-    // cloud spread over its wall: wider along it than up
-    off.copy(n.surf.u).multiplyScalar(gauss() * n.sigma * 1.8).addScaledVector(n.surf.v, gauss() * n.sigma).add(n.pos);
-  } else {
-    const [a, b] = links[rand() * links.length | 0], t = rand();
-    mi = t < 0.5 ? a : b;
-    off.lerpVectors(nodes[a].pos, nodes[b].pos, t).set(off.x + gauss() * 0.35, off.y + gauss() * 0.35, off.z + gauss() * 0.35);
-  }
-  homeData.set([off.x, off.y, off.z, mi], i * 4);
+  const p = sampleParticle(), d = p.dna;
+  surfacePoint(p.surf, p.a, p.b, 0, off);
+  homeData.set([off.x, off.y, off.z, nearestSpot(p.surf, p.a).i], i * 4);
+  paramData.set([d.stiff, d.fold, d.flow, p.L], i * 4);
+  matData.set([p.catA, p.catB, p.mix], i * 3);
+  lookData.set([d.size, d.alpha, p.L], i * 3);
   pos0.image.data.set([off.x, off.y, off.z, rand()], i * 4);   // w = per-particle seed
   vel0.image.data.set([0, 0, 0, 0], i * 4);                    // w = attachment to a hand
 }
-const homeTex = Object.assign(new THREE.DataTexture(homeData, SIZE, SIZE, THREE.RGBAFormat, THREE.FloatType), { needsUpdate: true });
+const dataTex = d => Object.assign(new THREE.DataTexture(d, SIZE, SIZE, THREE.RGBAFormat, THREE.FloatType), { needsUpdate: true });
+const homeTex = dataTex(homeData), paramTex = dataTex(paramData);
 const wallUniforms = {   // shared by the simulation and the renderer
   uTime: { value: 0 },
   uO1: { value: SURF.wall1.o }, uN1: { value: SURF.wall1.n }, uO2: { value: SURF.wall2.o }, uN2: { value: SURF.wall2.n },
@@ -87,6 +62,8 @@ const wallUniforms = {   // shared by the simulation and the renderer
   uEntrance: { value: ROOM.entW / 2 },   // half-width of the opening in the middle of Wall 1
   uEnd: { value: new THREE.Vector3(ROOM.zEnd, ROOM.endW / 2, ROOM.endH) },   // monumental walls: z (±), half-width, height
   uEcho: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uEchoR: { value: CFG.handRadius * 2 },
+  // the circulation wave: position on the loop (0..1, two waves half a loop apart), loop length, wave width
+  uPulse: { value: 0 }, uLoop: { value: LOOP }, uPulseW: { value: CFG.pulseWidth * CFG.unitsPerMetre },
 };
 
 const velVar = gpu.addVariable('textureVelocity', velShader, vel0);
@@ -95,7 +72,7 @@ gpu.setVariableDependencies(velVar, [posVar, velVar]);
 gpu.setVariableDependencies(posVar, [posVar, velVar]);
 const vu = velVar.material.uniforms;
 Object.assign(vu, wallUniforms, {
-  uDt: { value: 0.016 }, tHome: { value: homeTex },
+  uDt: { value: 0.016 }, tHome: { value: homeTex }, tParam: { value: paramTex },
   uHand: { value: [new THREE.Vector4(), new THREE.Vector4()] },
   uEchoVel: { value: [new THREE.Vector3(), new THREE.Vector3()] },
   uEchoK: { value: CFG.echoRipple },
@@ -124,19 +101,16 @@ for (let i = 0; i < COUNT; i++) {
 geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(COUNT * 3), 3));
 geo.setAttribute('ref', new THREE.BufferAttribute(refs, 2));
 geo.setAttribute('rnd', new THREE.BufferAttribute(rnds, 1));
+geo.setAttribute('aMat', new THREE.BufferAttribute(matData, 3));     // colour category, neighbour category, mix
+geo.setAttribute('aLook', new THREE.BufferAttribute(lookData, 3));   // size, opacity, place on the loop
 
 const pointsParams = {
   transparent: true, depthWrite: false, depthTest: false,
   vertexShader: pointsVertex(CATEGORIES.length), fragmentShader: pointsFragment,
 };
-// Per material spot (many, so a texture instead of uniform arrays), two rows:
-// row 0 = memory, glow, category, partner · row 1 = position
-const nodeData = new Float32Array(nodes.length * 8);
-nodes.forEach((n, i) => {
-  nodeData.set([0, 0, n.cat, n.partner.i], i * 4);
-  nodeData.set([n.pos.x, n.pos.y, n.pos.z, 0], (nodes.length + i) * 4);
-});
-const nodeTex = Object.assign(new THREE.DataTexture(nodeData, nodes.length, 2, THREE.RGBAFormat, THREE.FloatType), { needsUpdate: true });
+// Per material spot: r = memory, g = glow (touched here, or echoing its twin)
+const nodeData = new Float32Array(nodes.length * 4);
+const nodeTex = Object.assign(new THREE.DataTexture(nodeData, nodes.length, 1, THREE.RGBAFormat, THREE.FloatType), { needsUpdate: true });
 const pointsMat = new THREE.ShaderMaterial({ ...pointsParams, uniforms: {
   ...wallUniforms,
   tPos: { value: null }, tVel: { value: null }, tHome: { value: homeTex },
@@ -420,6 +394,7 @@ function frame(now) {
   updateHands(dt, now);
   updateMemory(dt);
   vu.uTime.value = time; vu.uDt.value = dt;
+  vu.uPulse.value = time / CFG.pulsePeriod % 1;   // the circulation wave
   gpu.compute();
   pointsMat.uniforms.tPos.value = gpu.getCurrentRenderTarget(posVar).texture;
   pointsMat.uniforms.tVel.value = gpu.getCurrentRenderTarget(velVar).texture;

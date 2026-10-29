@@ -33,6 +33,7 @@ css/style.css     all styles
 js/main.js        entry: renderer, scene, GPU sim setup, interaction, cards, overlay, UI, main loop
 js/room.js        room: walls (wall1/wall2), surfacePoint, pick (screen→wall), views + camera, floor mirror mask, edges
 js/materials.js   ALL material content + per-category DNA params — the only place data lives
+js/score.js       the composition: where every particle goes along the 90 m (spectrum, counterpoint, shape generators, poles, circulation wave)
 js/config.js      CFG: every tuning value (counts, forces, radii, budgets)
 js/shaders.js     all GLSL: velShader, posShader, points vertex/fragment (+ lines)
 js/tracking.js    MediaPipe hand tracking (optional)

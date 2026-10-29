@@ -18,7 +18,8 @@ Open http://localhost:8000. Add `?n=448` (≈200k) or `?n=256` on slower machine
 index.html        markup only
 css/style.css     all styles
 js/main.js        entry: scene, GPU simulation, cards, overlay, UI, main loop
-js/materials.js   material data: replace the placeholder content here
+js/materials.js   material data + material DNA (behaviour): replace the placeholder content here
+js/score.js       the composition for the 90 m ("Material Cycle"): spectrum, counterpoint, shapes, poles, wave
 js/room.js        the room: two facing walls + mirror floor, views/camera, screen → wall raycast
 js/config.js      tuning values (CFG)
 js/shaders.js     GLSL: simulation + particle rendering
