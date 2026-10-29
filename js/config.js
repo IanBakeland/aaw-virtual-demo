@@ -11,7 +11,8 @@ export const CFG = {
   revealRadius: 3,      // metres either side of the hand
   revealDwell: 1,       // seconds of holding before the wall changes
   revealIn: 2.2, revealHold: 15, revealOut: 2.2,   // seconds: transition in, showing after letting go, transition out
-  setLength: 12,       // metres of corridor per full set of the 7 categories (they repeat along it)
+  setLength: 12,       // metres of corridor per full set of the 7 categories (each set shuffled, main.js)
+  spotJitter: 0.6,     // how far a material spot may shift from the regular spacing (share of its slot)
   endGap: 3, endWallW: 7, endWallH: 3,   // the two monumental walls across the open ends (max 7 × 3 m): distance from the end, size
   unitsPerMetre: 2,     // world units per metre (particle tuning below is in world units)
   fov: 55,              // vertical field of view (degrees)

@@ -36,8 +36,10 @@ const hand = createHand();
 const walking = () => !!VIEWS[view.i].walk;
 
 // ─── The web: materials as clouds on the walls, links as filaments ──────────
-// Along the corridor the categories repeat, a full set every ~CFG.setLength metres, on both halves of
-// Wall 1 around the entrance. The far monumental wall carries one full set.
+// Along the corridor every category comes back once every ~CFG.setLength metres, on both halves of Wall 1
+// around the entrance, but each set in its own shuffled order (never the same one twice in a row) and a
+// little off the regular spacing, so walking along it shows no repeating pattern. The far monumental
+// wall carries one full set.
 CATEGORIES.forEach(c => { c.col = new THREE.Color(); });   // set per theme in applyTheme
 function addCluster(surf, ci, cu, h) {   // all materials of category ci around spot cu on a wall of height h
   const cv = h * (0.5 + (rand() - 0.5) * 0.3);
@@ -48,9 +50,17 @@ function addCluster(surf, ci, cu, h) {   // all materials of category ci around 
   });
 }
 const half = (ROOM.W - ROOM.entW) / 2, nCat = CATEGORIES.length;
-const perHalf = Math.max(1, Math.round(half / CFG.unitsPerMetre / CFG.setLength)) * nCat;
+const perHalf = Math.max(1, Math.round(half / CFG.unitsPerMetre / CFG.setLength)) * nCat, slot = half / perHalf;
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rand() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const order = [];
+while (order.length < 2 * perHalf) {
+  let set;
+  do set = shuffle([...CATEGORIES.keys()]); while (set[0] === order.at(-1));
+  order.push(...set);
+}
 for (let s = 0; s < 2 * perHalf; s++)
-  addCluster(SURF.wall1, s % nCat, s < perHalf ? half * (s + 0.5) / perHalf : ROOM.W - half + half * (s - perHalf + 0.5) / perHalf, ROOM.H);
+  addCluster(SURF.wall1, order[s], (s < perHalf ? slot * (s + 0.5) : ROOM.W - half + slot * (s - perHalf + 0.5))
+    + (rand() - 0.5) * slot * CFG.spotJitter, ROOM.H);
 for (let ci = 0; ci < nCat; ci++) addCluster(SURF.endFar, ci, ROOM.endW * (ci + 0.5) / nCat, ROOM.endH);
 // Wall 2 and the near monumental wall carry the same materials at the same spots: every material has
 // a twin directly opposite (across the corridor, or 90 m away at the other end)
