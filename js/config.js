@@ -10,7 +10,7 @@ export const CFG = {
   // material reveal on the long walls (reveal.js)
   revealRadius: 3,      // metres either side of the hand
   revealDwell: 1,       // seconds of holding before the wall changes
-  revealIn: 2.2, revealHold: 5, revealOut: 2.2,   // seconds: transition in, showing after letting go, transition out
+  revealIn: 2.2, revealHold: 15, revealOut: 2.2,   // seconds: transition in, showing after letting go, transition out
   stillSpeed: 0.6,      // a tracked hand slower than this (world units/s) counts as holding
   setLength: 12,       // metres of corridor per full set of the 7 categories (they repeat along it)
   endGap: 3, endWallW: 7, endWallH: 3,   // the two monumental walls across the open ends (max 7 × 3 m): distance from the end, size
@@ -25,7 +25,7 @@ export const CFG = {
   bodyRadius: 0.35,     // how close you can get to a wall
   reach: 3.2,           // how far your hand reaches: further away the walls can be seen, not touched
   lookSpeed: 0.0022,    // radians per pixel of mouse movement
-  wind: 0.35, windReach: 2.2,   // walking past moves the particles slightly: strength, reach (metres)
+  wind: 1.1, windReach: 3,      // walking past moves the particles like a breeze: strength, reach (metres)
   // the room's surfaces and light (surfaces.js, room.js)
   wallTile: 2.4, floorTile: 3.1,   // metres per texture tile (detail); the colour variation repeats ~4× wider
   beamEvery: 6,         // metres between the beams under the corridor ceiling
