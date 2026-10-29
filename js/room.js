@@ -156,17 +156,17 @@ export function roomSolids(anisotropy = 8) {
   // one tile per so many metres: the detail (normal, roughness) and the colour variation differ, so the
   // repetition of either doesn't show
   const tex = (set, detail, variation, offset = [0, 0]) => {
-    for (const [key, m] of [['normalMap', detail], ['roughnessMap', detail], ['map', variation]]) {
+    for (const [key, m] of [['normalMap', detail], ['roughnessMap', detail], ['aoMap', detail], ['map', variation]]) {
       set[key].repeat.setScalar(1 / m); set[key].offset.set(...offset); set[key].anisotropy = anisotropy;
     }
     return set;
   };
   const mats = {
     wall: new THREE.MeshStandardMaterial({ ...tex(plaster(), CFG.wallTile, CFG.wallTile * 3.9), metalness: 0,
-      normalScale: new THREE.Vector2(0.7, 0.7), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }),   // just behind the particles
+      normalScale: new THREE.Vector2(1, 1), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }),   // just behind the particles
     ceiling: new THREE.MeshStandardMaterial({ ...tex(panels(), 5, 5, [0.5, 0]), metalness: 0 }),   // 4 panels across the corridor
     floor: new THREE.MeshStandardMaterial({ ...tex(concrete(), CFG.floorTile, CFG.floorTile * 3.8), metalness: 0,
-      normalScale: new THREE.Vector2(0.5, 0.5) }),
+      normalScale: new THREE.Vector2(0.6, 0.6), aoMapIntensity: 0.8 }),
   };
   const group = new THREE.Group();
   const box = (x0, x1, y0, y1, z0, z1, mat, into = group) => {
@@ -187,12 +187,24 @@ export function roomSolids(anisotropy = 8) {
   for (let z = -f + CFG.beamEvery * k / 2; z < f; z += CFG.beamEvery * k)            // its beams
     box(-w, w, H - 0.18 * k, H, z - 0.12 * k, z + 0.12 * k, mats.ceiling);
   box(-w - entL, -w, H, H + t, -e - t, e + t, mats.ceiling);                         // entrance ceiling
+  // Recessed ceiling lights, gallery-style: two staggered rows close to the walls, every lightEvery metres
+  // between the beams, so their light grazes down the plaster; two more in the entrance corridor. The
+  // fixtures are small and dim; the light itself comes from a pool of lights near the visitor (main.js).
+  const fixtures = [], inset = 0.45 * k;
+  for (let i = 0, z = -f + CFG.lightEvery * k / 2; z < f; i++, z += CFG.lightEvery * k)
+    fixtures.push(new THREE.Vector3(i % 2 ? w - inset : -w + inset, H, z));
+  for (const x of [-w - entL / 3, -w - entL * 2 / 3]) fixtures.push(new THREE.Vector3(x, H, 0));
+  const fixtureMat = new THREE.MeshBasicMaterial();
+  const lamps = new THREE.InstancedMesh(new THREE.CircleGeometry(0.07 * k, 20).rotateX(Math.PI / 2), fixtureMat, fixtures.length);
+  fixtures.forEach((p, i) => lamps.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y - 0.01, p.z)));
+  group.add(lamps);
   box(-w - entL, -w, -t, 0, -e, e, mats.floor);                                      // entrance floor
   const floorMat = Object.assign(mats.floor.clone(), { stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp });
   const floor = box(-w, w, -t, 0, -f, f, floorMat, null);   // the corridor floor (added to the scene by main.js)
   floor.renderOrder = 0.5;
-  return { group, floor, floorRoughness: mats.floor.roughnessMap,
+  return { group, floor, floorRoughness: mats.floor.roughnessMap, fixtures,
     setTheme(room) {
+      fixtureMat.color.set(room.fixture);
       mats.wall.color.set(room.wall); mats.ceiling.color.set(room.ceiling);
       mats.floor.color.set(room.floor); floorMat.color.set(room.floor);
     } };

@@ -67,15 +67,26 @@ How it fits in:
   (aggregate, pores, faint hairline cracks, polish wear; roughness ≈0.3–0.55). All `MeshStandardMaterial`
   with colour, roughness and normal maps; UVs in metres; the fine detail and the colour variation repeat at
   different lengths so no tile shows. Tile sizes in `CFG.wallTile` / `CFG.floorTile`.
-- **Light from the projection**: a fixed pool of 8 soft coloured point lights (`CFG.glowLights`) follows the
-  material clouds nearest to you, an active reveal first, just off the wall. Their light grazes the plaster,
-  reaches the ceiling and leaves real highlights on the floor that move as you walk. A faint hemisphere fill
-  (`CFG.ambient`) keeps the room readable but dark.
+- **Ceiling lights**: small recessed fixtures in two staggered rows along the walls, every 3 m between the
+  beams. They work as gallery wall-washers: a wide, soft cone aimed down along the wall, so the light grazes
+  the plaster (soft scallops) and leaves pools on the floor without burning the ceiling. The 6 around where
+  you look are lit (`CFG.ceilingLights`), fading in and out as you walk; further away the fog takes over.
+- **Light from the projection**: 6 soft coloured point lights (`CFG.glowLights`) follow the material clouds
+  nearest to you, an active reveal first, just off the wall: their colour spills onto plaster, ceiling and floor.
+- **Fill**: a hemisphere light (`CFG.ambient`); from below it stands in for light bounced off the floor, which
+  keeps the ceiling's panels and seams readable. Ambient occlusion maps (pits, pores, seams) give the texture
+  depth in that soft light.
+- **Tone mapping** (ACES, `CFG.exposure`) on the room's materials only: highlights roll off softly, the dark
+  tones keep their detail; the particles' shader has no tone mapping, so their colours are unchanged.
+- **Why the walls first looked flat black**: an almost pure black colour (≈2.5 % reflectance), texture only in
+  the normal map, light only near the particle clouds, and no tone mapping. Now: dark charcoal (`#3a3a40`, still
+  reads black), stronger colour variation, AO, wall-washers and tone mapping.
 - **Floor reflections**: the particles drawn mirrored, additively, only on the corridor floor (stencil).
   Where the reflection lands on the floor is computed per particle; it is clearer on smooth spots, softer and
   dimmer on rough ones and the higher the particle is (a bigger point carrying the same light). Strength in
   `CFG.reflection`. A real-time approximation: the floor reflects the particles, not the walls or ceiling.
-- Cost: about 10–15 fps (61–67 walking at 410k particles vs 72–80 before).
+- Cost: the lit room is fill-heavy, so the render resolution is capped at 1.5× on high-DPI screens
+  (`CFG.maxPixelRatio`; at 2× it was ≈47 fps walking). Now 55–62 fps walking at 410k particles.
 
 ## Controls
 

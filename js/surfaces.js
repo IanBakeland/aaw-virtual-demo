@@ -7,6 +7,8 @@ import { mulberry32 } from './utils.js';
 // - detail (normal + roughness, a tile of ~2–3 m): grain, pits, aggregate, seams
 // - variation (colour, a tile of ~9–13 m): soft tonal blotches, so the repetition of the detail
 //   tile doesn't show. The colour map stays near white; the material colour (theme) makes it black.
+// - ambient occlusion (with the detail): pits, pores and seams darker, so the texture also shows in
+//   soft, even light and not only where light grazes the surface
 
 // periodic value noise: `cells` lattice cells across the tile, so it wraps without a seam
 function noise(N, cells, rnd) {
@@ -74,14 +76,15 @@ export function plaster(seed = 11) {
   for (let i = 0; i < h.length; i++) h[i] += (rnd() - 0.5) * 0.09;                    // grain
   stamp(h, D, rnd, 2200, 0.8, 2.6, -0.35);                                             // small pits
   const n = fbm(D, rnd, [[6, 1], [20, 0.5]]), rough = h.map((_, i) => 0.84 + n[i] * 0.12 + (rnd() - 0.5) * 0.04);
-  const tone = fbm(V, rnd, [[3, 1], [8, 0.5], [22, 0.25]]).map(v => 0.9 + v * 0.16);
-  return { normalMap: normalTexture(h, D, 2.2), roughnessMap: greyTexture(rough, D), map: greyTexture(tone, V, true) };
+  const tone = fbm(V, rnd, [[3, 1], [8, 0.5], [22, 0.25]]).map(v => 0.84 + v * 0.32);
+  const ao = h.map(v => Math.min(1, Math.max(0.35, 0.78 + v * 0.45 + (rnd() - 0.5) * 0.12)));
+  return { normalMap: normalTexture(h, D, 2.2), roughnessMap: greyTexture(rough, D), map: greyTexture(tone, V, true), aoMap: greyTexture(ao, D) };
 }
 
 // Ceiling: dark panels, 4 across × 2 along per tile, fine seams between them, each panel a little different
 export function panels(seed = 23) {
   const rnd = mulberry32(seed), cols = 4, rows = 2, seam = 3;
-  const h = fbm(D, rnd, [[12, 0.12], [48, 0.06]]), rough = new Float32Array(D * D), tone = new Float32Array(D * D);
+  const h = fbm(D, rnd, [[12, 0.12], [48, 0.06]]), rough = new Float32Array(D * D), tone = new Float32Array(D * D), ao = new Float32Array(D * D);
   const panelTone = Array.from({ length: cols * rows }, () => [(rnd() - 0.5) * 0.08, (rnd() - 0.5) * 0.12]);
   for (let y = 0; y < D; y++) for (let x = 0; x < D; x++) {
     const i = y * D + x, px = x % (D / cols), py = y % (D / rows);
@@ -90,9 +93,10 @@ export function panels(seed = 23) {
     h[i] += e < seam ? -1.2 + e * 0.25 : 0;                     // the seam: a groove
     h[i] += (rnd() - 0.5) * 0.04;
     rough[i] = 0.68 + r + (e < seam ? 0.2 : 0);
-    tone[i] = 0.92 + t + (e < seam ? -0.25 : 0) + h[i] * 0.03;
+    tone[i] = 0.9 + t * 1.6 + (e < seam ? -0.35 : 0) + h[i] * 0.05;
+    ao[i] = e < seam ? 0.4 + e * 0.12 : Math.min(1, 0.9 + h[i] * 0.3 + Math.min(1, e / 40) * 0.1);
   }
-  return { normalMap: normalTexture(h, D, 2.6), roughnessMap: greyTexture(rough, D), map: greyTexture(tone, D, true) };
+  return { normalMap: normalTexture(h, D, 2.6), roughnessMap: greyTexture(rough, D), map: greyTexture(tone, D, true), aoMap: greyTexture(ao, D) };
 }
 
 // Floor: dark polished concrete: aggregate, soft polish variation, a few faint hairline cracks
@@ -111,8 +115,9 @@ export function concrete(seed = 37) {
   }
   const wear = fbm(D, rnd, [[3, 1], [7, 0.6], [18, 0.3]]);
   const rough = h.map((v, i) => 0.3 + wear[i] * 0.26 + Math.max(0, -v) * 0.4);   // polished, rougher in pores and worn spots
-  const tone = fbm(V, rnd, [[2, 1], [6, 0.6], [15, 0.3]]).map(v => 0.88 + v * 0.2);
-  return { normalMap: normalTexture(h, D, 1.4), roughnessMap: greyTexture(rough, D), map: greyTexture(tone, V, true) };
+  const tone = fbm(V, rnd, [[2, 1], [6, 0.6], [15, 0.3]]).map(v => 0.85 + v * 0.3);
+  const ao = h.map(v => Math.min(1, Math.max(0.4, 0.86 + v * 0.5)));
+  return { normalMap: normalTexture(h, D, 1.4), roughnessMap: greyTexture(rough, D), map: greyTexture(tone, V, true), aoMap: greyTexture(ao, D) };
 }
 
 // Box geometry with UVs in metres from world position (box mapping), so textures keep their real size

@@ -240,7 +240,7 @@ void main(){
     float rough = texture2D(tFloorRough, onFloor / uFloorTile).g;
     float lift = smoothstep(0.0, uBox.y * 2.0, P.y), blur = 2.2 + rough * 3.0 + lift * 3.0;
     vAlpha *= uReflect * mix(1.0, 0.3, smoothstep(0.25, 0.6, rough)) * (1.0 - 0.7 * lift) / (blur * blur);
-    gl_PointSize *= blur;
+    gl_PointSize = min(gl_PointSize * blur, uSize * uPR * 7.0);   // capped: huge soft points cost a lot of fill
   }
   vColor = col;
 }`;

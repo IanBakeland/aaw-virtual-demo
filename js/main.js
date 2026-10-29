@@ -16,16 +16,21 @@ import { sound, toggleSound, updateSound, chime } from './sound.js';
 // ─── Renderer + camera ──────────────────────────────────────────────────────
 const canvas = document.getElementById('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, stencil: true });
-renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+renderer.setPixelRatio(Math.min(CFG.maxPixelRatio, devicePixelRatio));
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.setClearColor(0x000000, 0);
 renderer.autoClear = false;   // two passes per frame: the room, then the visitor's hand (see frame)
+// soft roll-off of the room's highlights, detail kept in the dark tones; the particles' shader doesn't
+// include tone mapping, so their colours stay exactly as they are
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = CFG.exposure;
 const scene = new THREE.Scene();
 const edges = roomEdges();
 scene.add(edges);
 // The interior as solid geometry (walking through it), lit softly; fog gives the 90 m its depth
 const solids = roomSolids(renderer.capabilities.getMaxAnisotropy());
-scene.add(solids.group, new THREE.HemisphereLight(0xffffff, 0x8a8a96, CFG.ambient));   // a faint fill; the particles light the rest
+// soft fill; from below it stands in for the light bounced off the lit floor, which shows the ceiling's panels
+scene.add(solids.group, new THREE.HemisphereLight(0xffffff, 0xe8dccb, CFG.ambient));
 edges.visible = false;   // the solid room has real edges; the hairlines are for the open views
 scene.fog = new THREE.Fog(0x141418, 12, 170);
 const hand = createHand();
@@ -182,46 +187,76 @@ mirror.frustumCulled = false;
 mirror.renderOrder = 1;
 scene.add(solids.floor, mirror);
 
-// ─── Light from the projection ──────────────────────────────────────────────
-// The particles are what lights the room. A fixed pool of soft coloured point lights follows the material
-// clouds nearest to the visitor (an active reveal first), just off the wall, so their light grazes the
-// plaster, reaches the ceiling and leaves highlights on the polished floor that move as you walk. A fixed
-// number of lights, fading in and out, so the materials never recompile and nothing pops.
-const glowLights = Array.from({ length: CFG.glowLights }, () => {
-  const l = new THREE.PointLight(0xffffff, 0, CFG.glowRange * CFG.unitsPerMetre, 2);
-  l.userData = { node: null, want: 0 };
-  scene.add(l);
-  return l;
-});
-let glowPick = 0;
-function updateGlow(dt) {
-  if ((glowPick -= dt) <= 0) {
-    glowPick = 0.3;
-    // candidates: active reveals, then material spots by distance, at least ~1.5 m apart
+// ─── Light ──────────────────────────────────────────────────────────────────
+// A fixed pool of point lights moves to where it's needed and fades in and out (free lights move while
+// dark), so the materials never recompile and nothing pops.
+function lightPool(count, range, spot = false) {
+  const lights = Array.from({ length: count }, () => {
+    const l = spot ? new THREE.SpotLight(0xffffff, 0, range * CFG.unitsPerMetre, CFG.ceilingCone, 0.85, 2)
+      : new THREE.PointLight(0xffffff, 0, range * CFG.unitsPerMetre, 2);
+    l.userData = { key: null, want: 0 };
+    scene.add(l);
+    if (spot) scene.add(l.target);
+    return l;
+  });
+  return {
+    // wanted: [{ key, pos, color, intensity, target? }], most important first
+    assign(wanted) {
+      const keys = new Set(wanted.map(w => w.key));
+      for (const l of lights) if (!keys.has(l.userData.key)) l.userData.want = 0;
+      for (const w of wanted) {
+        const l = lights.find(l => l.userData.key === w.key) ?? lights.find(l => !l.userData.key);
+        if (!l) continue;
+        if (l.userData.key !== w.key) {
+          l.userData.key = w.key; l.position.copy(w.pos); l.color.copy(w.color);
+          if (w.target) l.target.position.copy(w.target);
+        }
+        l.userData.want = w.intensity;
+      }
+    },
+    update(dt) {
+      for (const l of lights) {
+        l.intensity += (l.userData.want - l.intensity) * (1 - Math.exp(-dt * 3));
+        if (!l.userData.want && l.intensity < 0.01) { l.intensity = 0; l.userData.key = null; }
+      }
+    },
+  };
+}
+// The particles light the room: soft coloured lights follow the material clouds nearest to the visitor
+// (an active reveal first), just off the wall, so their light grazes the plaster, reaches the ceiling and
+// leaves highlights on the polished floor that move as you walk.
+const glow = lightPool(CFG.glowLights, CFG.glowRange);
+// The recessed ceiling lights, gallery wall-washers: a wide, soft cone down along the nearest wall, so the
+// light grazes the plaster and leaves a pool on the floor without burning the ceiling around the fixture.
+// Only those around where you look are lit (further away the fog takes over).
+const ceilingLight = lightPool(CFG.ceilingLights, CFG.ceilingRange, true);
+const warm = new THREE.Color(0xffe6c8), focus = new THREE.Vector3(), lightAt = new THREE.Vector3();
+let lightPick = 0;
+function updateLight(dt) {
+  if ((lightPick -= dt) <= 0) {
+    lightPick = 0.3;
     const near = [...reveals.active().map(r => r.node),
       ...nodes.map(n => [n, n.pos.distanceToSquared(camera.position)]).filter(([, d]) => d < 1600).sort((a, b) => a[1] - b[1]).map(([n]) => n)];
     const chosen = [];
     for (const n of near) {
-      if (chosen.length === glowLights.length) break;
+      if (chosen.length === CFG.glowLights) break;
       if (!chosen.includes(n) && chosen.every(c => c.pos.distanceTo(n.pos) > 3)) chosen.push(n);
     }
-    for (const l of glowLights) if (!chosen.includes(l.userData.node)) l.userData.want = 0;
-    for (const n of chosen) {
-      const lit = glowLights.find(l => l.userData.node === n) ?? glowLights.find(l => !l.userData.node);
-      if (!lit) continue;
-      if (lit.userData.node !== n) {   // a free light moves in (while dark)
-        lit.userData.node = n;
-        lit.position.copy(n.pos).addScaledVector(n.surf.n, 0.6).setY(clamp(n.pos.y, 1.2, ROOM.H - 0.6));
-        lit.color.copy(CATEGORIES[n.cat].col);
-      }
+    glow.assign(chosen.map(n => {
       const revealed = reveals.active().find(r => r.node === n);
-      lit.userData.want = CFG.glowIntensity * (1 + n.heat + (revealed ? revealed.morph * 1.5 : 0));
-    }
+      return { key: n, color: CATEGORIES[n.cat].col,
+        pos: lightAt.copy(n.pos).addScaledVector(n.surf.n, 0.6).setY(clamp(n.pos.y, 1.2, ROOM.H - 0.6)).clone(),
+        intensity: CFG.glowIntensity * (1 + n.heat + (revealed ? revealed.morph * 1.5 : 0)) };
+    }));
+    focus.setFromMatrixColumn(camera.matrixWorld, 2).multiplyScalar(-8).add(camera.position);   // a little ahead of you
+    ceilingLight.assign([...solids.fixtures].sort((a, b) => a.distanceToSquared(focus) - b.distanceToSquared(focus))
+      .slice(0, CFG.ceilingLights).map(p => ({ key: p, color: warm, intensity: CFG.ceilingIntensity,
+        pos: p.clone().setY(p.y - 0.05 * CFG.unitsPerMetre),
+        // aimed down and a little toward the wall it's next to (the entrance ones straight down)
+        target: p.clone().setY(0).setX(Math.abs(p.x) < ROOM.halfW ? p.x * 1.18 : p.x) })));
   }
-  for (const l of glowLights) {
-    l.intensity += (l.userData.want - l.intensity) * (1 - Math.exp(-dt * 3));
-    if (!l.userData.want && l.intensity < 0.01) { l.intensity = 0; l.userData.node = null; }
-  }
+  glow.update(dt);
+  ceilingLight.update(dt);
 }
 
 // ─── Mouse: acts as hand 0 whenever no real hand is visible ─────────────────
@@ -555,7 +590,7 @@ function resize() {
   fitCamera(innerWidth / innerHeight);
   updateView(Infinity);
   renderer.setSize(innerWidth, innerHeight, false);
-  const dpr = Math.min(2, devicePixelRatio);
+  const dpr = Math.min(CFG.maxPixelRatio, devicePixelRatio);
   overlay.width = innerWidth * dpr; overlay.height = innerHeight * dpr;
   octx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
@@ -580,7 +615,7 @@ function frame(now) {
   last = now; time += dt;
   fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05;
   if (walking()) updateWalk(dt);
-  updateGlow(dt);
+  updateLight(dt);
   updateView(dt);
   updateHands(dt, now);
   reveals.update(dt);
