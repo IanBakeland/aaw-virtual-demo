@@ -68,8 +68,12 @@ export function createReveals(homeData, size) {
     // a visitor selected `node` on a long wall, standing at `centre`
     select(node, centre) {
       const a = centre.z + ROOM.front;
-      const same = slots.find(s => s.state !== 'free' && s.state !== 'out' && s.surf === node.surf && s.node === node && Math.abs(s.a - a) < R);
-      if (same) { if (same.state === 'hold') same.t = 0; return; }   // already there: keep it a while longer
+      const same = slots.find(s => s.state !== 'free' && s.surf === node.surf && s.node === node && Math.abs(s.a - a) < R);
+      if (same) {   // already there: keep it showing (and bring it back if it was dissolving)
+        if (same.state === 'hold') same.t = 0;
+        else if (same.state === 'out') Object.assign(same, { state: 'in', t: CFG.revealIn * same.morph });
+        return;
+      }
       const free = slots.findIndex(s => s.state === 'free');
       if (free >= 0) return start(free, { node, centre: centre.clone() });
       queue.push({ node, centre: centre.clone() });

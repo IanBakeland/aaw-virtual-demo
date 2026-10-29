@@ -269,31 +269,55 @@ function openCard(i, n) {
   chime(n);
 }
 
-function updateCards() {
+// which long wall a hand is at (null: a monumental wall, or nowhere)
+const longWallAt = p => Math.abs(p.z) > ROOM.front + 0.5 ? null : p.x < 0 ? SURF.wall1 : SURF.wall2;
+// the material nearest along that wall, whatever the height
+function nearestOnWall(surf, p) {
+  let best = null, bd = Infinity;
+  for (const n of nodes) {
+    const d = n.surf === surf ? Math.hypot(n.pos.z - p.z, (n.pos.y - p.y) * 0.3) : Infinity;
+    if (d < bd) { bd = d; best = n; }
+  }
+  return best;
+}
+
+function updateCards(dt) {
   hands.forEach((h, i) => {
     const el = cards[i];
     // hysteresis so a half-open pinch doesn't flicker the card
     const want = h.active && (h.open ? h.pinch > 0.35 : h.pinch > 0.65);
-    if (want && !h.open) {
+
+    // Long walls: holding (mouse button, pinch, or a tracked hand held still) for revealDwell seconds
+    // turns the stretch into the nearest material; it stays while held and revealHold seconds after.
+    const wall = h.active && longWallAt(h.pos);
+    const holding = wall && (want || (h.seen > 0 && h.vel.length() < CFG.stillSpeed));
+    h.holdT = holding ? (h.holdT ?? 0) + dt : 0;
+    if (!holding) { h.revealNode = null; h.revealAt = null; }
+    else if (h.holdT >= CFG.revealDwell) {
+      if (!h.revealNode) {
+        h.revealNode = nearestOnWall(wall, h.pos);
+        h.revealAt = h.pos.clone();
+        h.revealNode.opens++;
+        h.revealNode.mem = Math.min(1, h.revealNode.mem + 0.15);   // selecting counts extra for the collective memory
+        chime(h.revealNode);
+      }
+      reveals.select(h.revealNode, h.revealAt);   // (again every frame: keeps it showing while held)
+    }
+
+    // Monumental walls: pinch / click near a material opens its card
+    if (want && !h.open && !wall) {
       let best = null, bd = CFG.pickDist;
       for (const n of nodes) {
-        const d = h.pos.distanceTo(n.pos);
+        const d = ENDS.has(n.surf) ? h.pos.distanceTo(n.pos) : Infinity;
         if (d < bd) { bd = d; best = n; }
       }
       if (best) {
-        h.open = true;
+        h.open = true; h.node = best;
         best.opens++;
-        best.mem = Math.min(1, best.mem + 0.15);   // selecting counts extra for the collective memory
-        if (ENDS.has(best.surf)) {
-          h.node = best;
-          const [hx, hy] = toScreen(h.pos);
-          h.cardX = hx; h.cardY = hy;
-          openCard(i, best);
-        } else {
-          h.node = null;
-          reveals.select(best, h.pos);
-          chime(best);
-        }
+        best.mem = Math.min(1, best.mem + 0.15);
+        const [hx, hy] = toScreen(h.pos);
+        h.cardX = hx; h.cardY = hy;
+        openCard(i, best);
       }
     } else if (!want && h.open) {
       h.open = false; h.node = null;
@@ -361,6 +385,13 @@ function drawOverlay() {
   for (const h of hands) {
     if (!h.active) continue;
     const [x, y] = toScreen(h.pos);
+    if (h.holdT > 0) {   // holding on a long wall: the ring fills up until the material appears
+      octx.strokeStyle = `rgba(${THEMES[CFG.theme].ink},.8)`;
+      octx.lineWidth = 2;
+      octx.beginPath();
+      octx.arc(x, y, 16, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, h.holdT / CFG.revealDwell));
+      octx.stroke();
+    }
     const [xr] = toScreen(tmpRight.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(CFG.handRadius).add(h.pos));
     octx.strokeStyle = `rgba(${THEMES[CFG.theme].ink},${debug ? 0.5 : 0.25})`;
     octx.lineWidth = 1;
@@ -450,7 +481,7 @@ function frame(now) {
   pointsMat.uniforms.tPos.value = gpu.getCurrentRenderTarget(posVar).texture;
   pointsMat.uniforms.tVel.value = gpu.getCurrentRenderTarget(velVar).texture;
   renderer.render(scene, camera);
-  updateCards();
+  updateCards(dt);
   updateSound();
   drawOverlay();
   updateStats(now);
