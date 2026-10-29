@@ -4,7 +4,7 @@ export const CFG = {
   size: +params.get('n') || 640,   // particles = size² ≈ 410k (?n=448 ≈ 200k, ?n=256 for slower machines)
   seed: 7,
   // room: two walls facing each other across the floor (see room.js), in metres
-  gap: 5,               // distance between the walls
+  gap: 4,               // distance between the walls
   wallL: 84, wallH: 3.5, // corridor wall length and height: the end walls stand 90 m apart (84 + 2 × endGap)
   entranceW: 2.5, entranceL: 6,   // side corridor joining the middle of Wall 1: width, length (plain walls)
   // material reveal on the long walls (reveal.js)

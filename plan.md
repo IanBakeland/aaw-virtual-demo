@@ -33,10 +33,10 @@ Stack stays: plain ES modules, `three@0.160.0` via importmap/CDN, no build step,
 
 ## 2. Target composition
 
-One 3D room in real proportions: **two walls facing each other, 5 m apart, a mirror floor between them**. The walls are the screens: particles lie flat on them, as they would when projected.
+One 3D room in real proportions: **two walls facing each other, 4 m apart, a mirror floor between them**. The walls are the screens: particles lie flat on them, as they would when projected.
 
 ```
-   Wall 1 (x = −2.5 m)        mirror floor 5 × 84 m        Wall 2 (x = +2.5 m)
+   Wall 1 (x = −2 m)          mirror floor 4 × 84 m        Wall 2 (x = +2 m)
    all 33 materials     ◀── echo, directly opposite ──▶   the same 33 materials
    (visitor A)              reflects both walls           (visitor B)
                  ▲ viewer stands in the open end, looks down the room
@@ -48,7 +48,7 @@ One 3D room in real proportions: **two walls facing each other, 5 m apart, a mir
 - **Layout after the A@W floor plan** (2026-10-29): the long corridor with projections on both long walls, the entrance joining it from one side in the middle (T-shape), and both ends open with a **monumental wall** across each end: max 7 × 3 m (`endWallW`, `endWallH`), the two 90 m apart, facing each other, `endGap` 3 m from the corridor ends → corridor `wallL` 84 m. The monumental walls carry the same projection (one full set of the 7 categories each, twins of each other) and echo each other across the 90 m. `V` includes a **Plan** view from above to compare with the floor plan.
 - **Entrance** (2026-10-29): a side corridor joins the middle of Wall 1 at right angles (`entranceW` 2.5 m, `entranceL` 6 m). Its walls are plain (outline only, nothing projected); Wall 1 becomes two screens around the opening (3 categories left, 4 right; twins on Wall 2 at the same spots, so Wall 2 is free opposite the entrance). Particles are hidden in the opening and the mouse ignores it.
 - **Repeating materials** along the corridor: a full set of the 7 categories every ~`setLength` 12 m (3 sets per half of Wall 1 around the entrance; twins on Wall 2) → 462 material spots in total. Per-spot state (memory, glow, category) lives in a small texture (`tNodes`), so the count can grow.
-- Size in `CFG` (metres): `gap` 5, `wallL` 84 (90 m between the monumental walls), `wallH` 3.5; `unitsPerMetre` 2 converts to world units (the particle tuning is in world units).
+- Size in `CFG` (metres): `gap` 4 (narrowed from 5, 2026-10-29), `wallL` 84 (90 m between the monumental walls), `wallH` 3.5; `unitsPerMetre` 2 converts to world units (the particle tuning is in world units).
 - Particles are constrained to their wall in the simulation (`onWall` in shaders.js; the wall follows from the side of the room their home is on): velocity along the wall only, position snapped onto it. Anything outside a wall fades out at the edge, like a projection boundary.
 - Surfaces themselves: hairline outlines of the two walls and the floor's open ends. The particles define the space.
 - Camera (overview): standing at the near open end, between the corridor and the near monumental wall, looking down the 84 m corridor (vanishing point), fov 55°. Touchpad orbit/zoom turns around a point 15 m ahead (`0` resets).

@@ -164,7 +164,7 @@ export function roomSolids(anisotropy = 8) {
   const mats = {
     wall: new THREE.MeshStandardMaterial({ ...tex(plaster(), CFG.wallTile, CFG.wallTile * 3.9), metalness: 0,
       normalScale: new THREE.Vector2(1, 1), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }),   // just behind the particles
-    ceiling: new THREE.MeshStandardMaterial({ ...tex(panels(), 5, 5, [0.5, 0]), metalness: 0 }),   // 4 panels across the corridor
+    ceiling: new THREE.MeshStandardMaterial({ ...tex(panels(), CFG.gap, CFG.gap, [0.5, 0]), metalness: 0 }),   // 4 panels across the corridor, seams at the walls
     floor: new THREE.MeshStandardMaterial({ ...tex(concrete(), CFG.floorTile, CFG.floorTile * 3.8), metalness: 0,
       normalScale: new THREE.Vector2(0.6, 0.6), aoMapIntensity: 0.8 }),
   };

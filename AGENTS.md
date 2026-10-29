@@ -4,7 +4,7 @@ Instructions for any coding agent (Claude Code, Codex, …) working in this fold
 
 ## What this is
 
-A Three.js/WebGL GPU particle prototype for an architectural installation at ARCHITECT@WORK Kortrijk 2027 (student project). Architectural material data becomes a living particle system on **two identical material walls facing each other (5 m apart) across a mirror floor**; touching one wall echoes directly opposite on the other. Simulated in one 3D scene. Priority: convincing visuals and reliable interaction over technical complexity.
+A Three.js/WebGL GPU particle prototype for an architectural installation at ARCHITECT@WORK Kortrijk 2027 (student project). Architectural material data becomes a living particle system on **two identical material walls facing each other (4 m apart) across a mirror floor**; touching one wall echoes directly opposite on the other. Simulated in one 3D scene. Priority: convincing visuals and reliable interaction over technical complexity.
 
 ## Run
 
