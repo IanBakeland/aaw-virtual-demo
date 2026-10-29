@@ -9,7 +9,9 @@ export const CFG = {
   entranceW: 2.5, entranceL: 6,   // side corridor joining the middle of Wall 1: width, length (plain walls)
   // material reveal on the long walls (reveal.js)
   revealRadius: 3,      // metres either side of the hand
-  revealIn: 2.8, revealHold: 25, revealOut: 2.8,   // seconds: transition in, showing, transition out
+  revealDwell: 1,       // seconds of holding before the wall changes
+  revealIn: 2.2, revealHold: 5, revealOut: 2.2,   // seconds: transition in, showing after letting go, transition out
+  stillSpeed: 0.6,      // a tracked hand slower than this (world units/s) counts as holding
   setLength: 12,       // metres of corridor per full set of the 7 categories (they repeat along it)
   endGap: 3, endWallW: 7, endWallH: 3,   // the two monumental walls across the open ends (max 7 × 3 m): distance from the end, size
   unitsPerMetre: 2,     // world units per metre (particle tuning below is in world units)

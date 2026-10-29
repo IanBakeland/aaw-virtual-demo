@@ -88,7 +88,8 @@ Never claim a feature works without having done this. If something could not be 
 | Input | Action |
 |---|---|
 | mouse move | disturb particles |
-| hold / pinch | long wall: reveal that material in a stretch of wall · monumental wall: open its card |
+| hold 1 s (mouse / pinch / hand still) | long wall: reveal the nearest material in a stretch; stays while held + 5 s |
+| click / pinch | monumental wall: open its card |
 | Esc / click empty | close card |
 | Tab / arrows, Enter | cycle / select materials by keyboard |
 | C | hand tracking on/off |

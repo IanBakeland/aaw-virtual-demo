@@ -36,7 +36,8 @@ js/utils.js       seeded random, clamp, status message
 | Key | Action |
 |-----|--------|
 | mouse move | stir the particles |
-| mouse hold / pinch | on a long wall: that stretch turns into the material (≈6 m, ~25 s); on a monumental wall: open its card |
+| hold 1 s (mouse / pinch / tracked hand held still) | long wall: that stretch turns into the nearest material (≈6 m); stays while held + 5 s |
+| click / pinch on a monumental wall | open the material's card |
 | C | hand tracking on/off |
 | D | debug: camera preview + rings |
 | M | mirror camera |
