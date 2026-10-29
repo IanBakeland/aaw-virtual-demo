@@ -27,7 +27,6 @@ js/reveal.js      material reveal on the long walls: slots for several visitors,
 js/shapes.js      the material shapes (strata, truss, crystal, facade, weave, grain, growth)
 js/config.js      tuning values (CFG)
 js/shaders.js     GLSL: simulation + particle rendering
-js/tracking.js    MediaPipe hand tracking (optional, loaded on first use)
 js/sound.js       Web Audio ambience (optional)
 js/swatch.js      generated placeholder images per material
 js/state.js       shared state (view size, nodes, hands)
@@ -96,21 +95,21 @@ How it fits in:
 | W A S D / arrows | walk (2.5 m/s) · Shift runs (5 m/s) |
 | Space | jump (≈50 cm) |
 | mouse | walking: look around, the hand points where you look (pointing stirs lightly, nothing gathers) · other views: stir the particles |
-| press (hold the button / pinch) | the particles near your hand gather and swirl around it (only while pressing) |
+| press (hold the mouse button) | the particles near your hand gather and swirl around it (only while pressing) |
 | walking past a wall | a slight wind: nearby particles drift along with your movement (`CFG.wind`, `CFG.windReach`) |
 | right mouse drag | walking without pointer lock (where the browser doesn't allow it): look around |
-| hold 1 s (mouse / pinch / tracked hand held still) | long wall (within reach): that stretch turns into the nearest material (≈6 m); stays while held + 15 s |
-| click / pinch on a monumental wall | open the material's card |
-| C | hand tracking on/off |
-| I | debug: camera preview + rings (was D; D now walks) |
-| M | mirror camera |
+| hold 1 s (mouse button) | long wall (within reach): that stretch turns into the nearest material (≈6 m); stays while held + 15 s |
+| click on a monumental wall | open the material's card |
+| I | developer stats (fps, particles) + hand reach rings |
 | R | reset collective memory |
 | N | sound on/off (was S; S now walks) |
 | T | dark / light theme (`?theme=light` to start light) |
 | V | view: walk → overview → Wall 1 → Wall 2 → far / near monumental wall (each straight on) → plan |
 | touchpad 2 fingers | other views: swipe to turn the camera around the view · pinch: zoom |
 | 0 | walking: back to the entrance · other views: reset the camera |
-| H | hide the panel |
+
+Hand tracking (MediaPipe camera input) and the on-screen controls panel were removed on this branch: the mouse
+is the hand, the controls are in the hint at the bottom and in this README.
 
 ## Known limitations
 

@@ -11,7 +11,6 @@ export const CFG = {
   revealRadius: 3,      // metres either side of the hand
   revealDwell: 1,       // seconds of holding before the wall changes
   revealIn: 2.2, revealHold: 15, revealOut: 2.2,   // seconds: transition in, showing after letting go, transition out
-  stillSpeed: 0.6,      // a tracked hand slower than this (world units/s) counts as holding
   setLength: 12,       // metres of corridor per full set of the 7 categories (they repeat along it)
   endGap: 3, endWallW: 7, endWallH: 3,   // the two monumental walls across the open ends (max 7 × 3 m): distance from the end, size
   unitsPerMetre: 2,     // world units per metre (particle tuning below is in world units)
@@ -59,14 +58,12 @@ export const CFG = {
   followK: 7,
   stir: 2.0,            // hand motion pushes the fluid
   orbitOpen: 1.2, orbitPinch: 0.28,
-  handReach: 1.25,      // camera edge → slightly beyond the screen edge
   handSmooth: 0.45,
   pickDist: 1.6,        // world units: how close a pinch must be to a material to open it
   // collective memory
   memoryRate: 0.05,
   // sound
   volume: 0.6,
-  mirror: true,
   theme: params.get('theme') || 'dark',   // 'dark' or 'light' (?theme=light), T toggles
 };
 

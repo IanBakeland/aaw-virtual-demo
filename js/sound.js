@@ -8,7 +8,6 @@ import { ROOM } from './room.js';
 // D major pentatonic: each category has its own note, so moving through the web is audible.
 const SCALE = [293.66, 329.63, 369.99, 440.0, 493.88, 587.33, 659.25];
 const PAD = [73.42, 110.0, 146.83, 185.0, 220.0, 329.63];   // open D chord for the drone
-const soundBtn = document.getElementById('soundBtn');
 export const sound = { ctx: null, on: false, master: null, bus: null, padFilter: null, pads: [], voices: [] };
 
 const makePanner = ctx => new PannerNode(ctx, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 1, rolloffFactor: 0.8 });
@@ -94,7 +93,6 @@ export async function toggleSound() {
   sound.master.gain.cancelScheduledValues(t);
   if (sound.on) { await ctx.resume(); sound.master.gain.setTargetAtTime(CFG.volume, ctx.currentTime, 1.2); }
   else sound.master.gain.setTargetAtTime(0, t, 0.4);
-  soundBtn.textContent = sound.on ? 'Sound off' : 'Sound on';
 }
 
 export function updateSound() {
