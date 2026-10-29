@@ -68,6 +68,8 @@ Walk through the space in first person, with everything else unchanged. **Walk**
 
 Walls, ceiling and floor became physical materials while staying black: procedural PBR textures (`surfaces.js`; matte plaster walls, panelled ceiling with seams and beams, polished concrete floor), `MeshStandardMaterial` with world-scale UVs; 8 coloured point lights following the nearest material clouds (the projection lights the room); floor reflections of the particles made soft, additive, roughness-dependent and energy-conserving. Tested in first person: grain visible where light grazes the wall, panels and seams on the ceiling, soft reflections and moving highlights on the floor, walking and reveal intact, 61–67 fps walking. Not done: cast shadows, reflections of the walls/ceiling.
 
+Interaction tweak: particles only gather around the hand while pressing (uHand.w = 2), pointing only stirs; walking past a wall blows a slight wind along your movement (uWalker/uWalkerVel in velShader, `CFG.wind` 0.35, reach 2.2 m).
+
 Visibility pass (same day): walls were still nearly pure black (≈2.5 % reflectance, texture only in normals, light only near particles, no tone mapping). Now dark charcoal colours with stronger variation, AO maps, recessed ceiling lights as wall-washers (6 lit around the view), a warm bounce fill for the ceiling, ACES tone mapping on the room only, 6 particle lights; render resolution capped at 1.5× for performance. Tested in first person: plaster grain and pits visible up close and along the corridor, scallops on the walls, panels/seams/beams/fixtures on the ceiling, floor pools and soft reflections; 55–62 fps walking.
 
 ## Branch `material-reveal` (2026-10-29)

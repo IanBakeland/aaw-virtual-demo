@@ -114,6 +114,7 @@ const vu = velVar.material.uniforms;
 Object.assign(vu, wallUniforms, {
   uDt: { value: 0.016 }, tHome: { value: homeTex },
   uHand: { value: [new THREE.Vector4(), new THREE.Vector4()] },
+  uWalker: { value: new THREE.Vector4(0, 0, 0, CFG.windReach * CFG.unitsPerMetre) }, uWalkerVel: { value: new THREE.Vector3() },
   uEchoVel: { value: [new THREE.Vector3(), new THREE.Vector3()] },
   uEchoK: { value: CFG.echoRipple },
   uHandVel: { value: [new THREE.Vector3(), new THREE.Vector3()] },
@@ -309,7 +310,7 @@ function updateHands(dt, now) {
     h.pinch += (h.pinchT - h.pinch) * Math.min(1, dt * 10);
     tmpVel.subVectors(h.pos, tmpPrev).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 12);
     h.vel.lerp(tmpVel, 0.3);
-    vu.uHand.value[i].set(h.pos.x, h.pos.y, h.pos.z, h.active ? 1 : 0);
+    vu.uHand.value[i].set(h.pos.x, h.pos.y, h.pos.z, !h.active ? 0 : h.pinch > 0.5 ? 2 : 1);   // pressing gathers
     if (h.active) vu.uHandVel.value[i].copy(h.vel); else vu.uHandVel.value[i].set(0, 0, 0);
     vu.uPinch.value[i] = longWallAt(h.pos) ? 0 : h.pinch;   // on the long walls pressing means "hold to reveal": no tight swarm
     // its echo: the same spot on the opposite screen (Wall 1 ↔ Wall 2 across the corridor, far ↔ near
@@ -615,6 +616,9 @@ function frame(now) {
   last = now; time += dt;
   fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05;
   if (walking()) updateWalk(dt);
+  // the walking visitor's wind (body at chest height)
+  vu.uWalker.value.set(player.pos.x, 1.3 * CFG.unitsPerMetre, player.pos.z, vu.uWalker.value.w);
+  vu.uWalkerVel.value.copy(player.vel).multiplyScalar(walking() ? CFG.wind : 0);
   updateLight(dt);
   updateView(dt);
   updateHands(dt, now);
