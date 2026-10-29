@@ -34,7 +34,6 @@ export const CFG = {
   ceilingCone: 1.05,    // half-angle of their soft cone (radians)
   maxPixelRatio: 1.5,   // render resolution cap on high-DPI screens: the lit room is fill-heavy (2× ≈ 15% slower)
   exposure: 1.25,       // tone mapping (ACES) of the room's materials; the particles keep their own colours
-  glowLights: 6, glowIntensity: 5, glowRange: 5,   // lights following the nearest material clouds (range in metres)
   pointSize: 2.3,
   // fluid: the web slowly folds like fabric (fold), with turbulence on top (flow)
   fold: 1.1,            // how far the web folds away from its rest shape
