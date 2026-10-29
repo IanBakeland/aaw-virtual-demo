@@ -70,7 +70,9 @@ vec3 onWall(vec3 p, float w){
 export const velShader = /* glsl */`
 uniform float uDt, uEchoK;
 uniform sampler2D tHome;
-uniform vec4 uHand[2];       // xyz = position, w = active
+uniform vec4 uHand[2];       // xyz = position, w = 0 none · 1 there (stirs) · 2 pressing (also gathers particles)
+uniform vec4 uWalker;        // the walking visitor: xyz = body position, w = reach of their wind
+uniform vec3 uWalkerVel;     // their wind: walking velocity × strength (0 when not walking)
 uniform vec3 uHandVel[2];
 uniform float uPinch[2];
 uniform vec3 uEchoVel[2];
@@ -115,17 +117,24 @@ void main(){
   vec3 f = curl(p * uNoiseScale + vec3(0.0, 0.0, uTime * uNoiseSpeed)) * flow;
   f += (rest - p) * homeK * (1.0 - attach);
 
-  // hands stir the fluid and pick up particles
+  // hands stir the fluid; only a pressing hand (button held / pinch) picks particles up
   float inf = 0.0, best = 1e9; vec3 hand = vec3(0.0); float pinch = 0.0;
   for (int i = 0; i < 2; i++) {
     if (uHand[i].w < 0.5) continue;
     float d = length(uHand[i].xyz - p);
     float k = 1.0 - smoothstep(0.0, uRadius, d);
     f += uHandVel[i] * k * uStir;
+    if (uHand[i].w < 1.5) continue;
     inf = max(inf, k);
     if (d < best) { best = d; hand = uHand[i].xyz; pinch = uPinch[i]; }
   }
   attach = clamp(attach + (inf * uGrab - uRelease) * uDt, 0.0, 1.0);
+
+  // the visitor walking by moves the air: a slight wind along their path, fading with distance
+  // (vertical distance counts half, so it reaches the whole height of the wall beside them)
+  vec3 dw = p - uWalker.xyz;
+  dw.y *= 0.5;
+  f += uWalkerVel * exp(-dot(dw, dw) / (uWalker.w * uWalker.w));
 
   // echoes: what happens on one wall ripples out at the same spot on the opposite wall. They only
   // push, never grab, so whoever stands at the other wall keeps full control of it.

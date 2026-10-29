@@ -95,7 +95,9 @@ How it fits in:
 | click | walking: step in (locks the pointer) · Esc gives the cursor back |
 | W A S D / arrows | walk (2.5 m/s) · Shift runs (5 m/s) |
 | Space | jump (≈50 cm) |
-| mouse | walking: look around, the hand points where you look · other views: stir the particles |
+| mouse | walking: look around, the hand points where you look (pointing stirs lightly, nothing gathers) · other views: stir the particles |
+| press (hold the button / pinch) | the particles near your hand gather and swirl around it (only while pressing) |
+| walking past a wall | a slight wind: nearby particles drift along with your movement (`CFG.wind`, `CFG.windReach`) |
 | right mouse drag | walking without pointer lock (where the browser doesn't allow it): look around |
 | hold 1 s (mouse / pinch / tracked hand held still) | long wall (within reach): that stretch turns into the nearest material (≈6 m); stays while held + 5 s |
 | click / pinch on a monumental wall | open the material's card |
