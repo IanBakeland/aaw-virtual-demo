@@ -1,0 +1,56 @@
+// ─── Tuning ─────────────────────────────────────────────────────────────────
+const params = new URLSearchParams(location.search);
+export const CFG = {
+  size: +params.get('n') || 640,   // particles = size² ≈ 410k (?n=448 ≈ 200k, ?n=256 for slower machines)
+  seed: 7,
+  // room: two walls facing each other across the floor (see room.js), in metres
+  gap: 5,               // distance between the walls
+  wallL: 84, wallH: 3.5, // corridor wall length and height: the end walls stand 90 m apart (84 + 2 × endGap)
+  entranceW: 2.5, entranceL: 6,   // side corridor joining the middle of Wall 1: width, length (plain walls)
+  setLength: 12,       // metres of corridor per full set of the 7 categories (they repeat along it)
+  endGap: 3, endWallW: 7, endWallH: 3,   // the two monumental walls across the open ends (max 7 × 3 m): distance from the end, size
+  unitsPerMetre: 2,     // world units per metre (particle tuning below is in world units)
+  fov: 55,              // vertical field of view (degrees)
+  fitMargin: 1.06,      // breathing room around the room when fitting the camera
+  hoverLift: 0.3,       // mouse/hand sits this far off the surface it points at
+  pointSize: 2.3,
+  // fluid: the web slowly folds like fabric (fold), with turbulence on top (flow)
+  fold: 1.1,            // how far the web folds away from its rest shape
+  foldScale: 0.33,      // size of the folds (smaller = bigger folds)
+  foldSpeed: 0.07,
+  noiseScale: 0.35,     // size of the turbulence swirls
+  noiseSpeed: 0.05,
+  flow: 0.4,            // strength of the turbulence
+  homeK: 3,           // pull back to the (folded) place in the web
+  drag: 2.2,
+  maxSpeed: 7,
+  filamentShare: 0.4,   // share of particles on the bridges between neighbouring categories
+  // the two walls react to each other
+  echo: 0.6,            // how strongly a touched material glows in its twin on the opposite wall
+  echoRipple: 3,        // strength of the rings spreading opposite a hand
+  reflection: 0.45,     // brightness of the walls' reflection in the mirror floor
+  // hands
+  handRadius: 1.3,      // world units: particles this close are picked up
+  grab: 2.6,            // how fast particles attach per second
+  release: 0.26,        // how fast they let go (≈ 4 s of following)
+  followK: 7,
+  stir: 2.0,            // hand motion pushes the fluid
+  orbitOpen: 1.2, orbitPinch: 0.28,
+  handReach: 1.25,      // camera edge → slightly beyond the screen edge
+  handSmooth: 0.45,
+  pickDist: 1.6,        // world units: how close a pinch must be to a material to open it
+  // collective memory
+  memoryRate: 0.05,
+  // sound
+  volume: 0.6,
+  mirror: true,
+  theme: params.get('theme') || 'dark',   // 'dark' or 'light' (?theme=light), T toggles
+};
+
+// Themes: dark (noir d'ivoire) or light (blanc ivoire), after A@W's black & white identity.
+// shadow: what particles fade into · light: highlight colour · ink: lines on the overlay (r,g,b)
+// shadowMix: how far shadows sink into the background · boost: brightness of the lit side
+export const THEMES = {
+  dark:  { shadow: '#18181e', light: '#f7f2e4', ink: '236,230,211', shadowMix: 0.2, boost: 1.3 },
+  light: { shadow: '#23232b', light: '#f7f2e4', ink: '35,35,43', shadowMix: 0.35, boost: 1.0 },
+};

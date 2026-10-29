@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data Web prototype</title>
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="overlay"></canvas>
+<canvas id="preview" width="240" height="180"></canvas>
+<video id="video" playsinline muted></video>
+
+<div id="panel">
+  <h1>Data Web · A@W arrival</h1>
+  <div class="sub">Prototype: hand test</div>
+  <div id="stats"></div>
+  <button id="camBtn">Start hand tracking</button>
+  <button id="soundBtn" class="secondary">Sound on</button>
+  <div id="msg"></div>
+  <div id="keys">
+    <kbd>C</kbd><span>hand tracking on/off</span>
+    <kbd>pinch</kbd><span>open the nearest material (mouse: hold)</span>
+    <kbd>D</kbd><span>debug: camera preview + rings</span>
+    <kbd>M</kbd><span>mirror camera</span>
+    <kbd>R</kbd><span>reset collective memory</span>
+    <kbd>S</kbd><span>sound on/off (best with headphones)</span>
+    <kbd>T</kbd><span>dark / light background</span>
+    <kbd>V</kbd><span>view: overview, Wall 1, Wall 2, end walls, plan</span>
+    <kbd>2 fingers</kbd><span>touchpad: swipe to turn the camera, pinch to zoom</span>
+    <kbd>0</kbd><span>reset the camera</span>
+    <kbd>H</kbd><span>hide this panel</span>
+  </div>
+</div>
+<div id="viewLabel"></div>
+<div id="hint">Move your mouse through the cloud (hold to open a material) · or start hand tracking</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
