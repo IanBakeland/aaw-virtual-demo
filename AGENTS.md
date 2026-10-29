@@ -31,7 +31,9 @@ Live tuning from the console: `dataWeb.uniforms.uFlow.value = 1`, `dataWeb.CFG`.
 index.html        markup only (importmap, canvases, panel)
 css/style.css     all styles
 js/main.js        entry: renderer, scene, GPU sim setup, interaction, cards, overlay, UI, main loop
-js/room.js        room: walls (wall1/wall2), surfacePoint, pick (screen→wall), views + camera, floor mirror mask, edges
+js/room.js        room: walls (wall1/wall2), surfacePoint, pick (screen→wall, blockers when walking), views + camera, mirror floor, solid interior, edges
+js/walk.js        first-person walking: keys, pointer lock, mouse look, collision areas
+js/hand.js        procedural first-person hand, own scene, drawn in a second pass
 js/materials.js   ALL material content + per-category DNA params — the only place data lives
 js/reveal.js      material reveal on the long walls (slots, targets, queue, overlap)
 js/shapes.js      material shape generators (one per category)
@@ -87,20 +89,22 @@ Never claim a feature works without having done this. If something could not be 
 
 | Input | Action |
 |---|---|
-| mouse move | disturb particles |
+| click | walking: step in (pointer lock) · Esc releases |
+| W A S D / arrows, Shift | walk, run |
+| mouse move | walking: look (hand points at the view's centre) · other views: disturb particles |
 | hold 1 s (mouse / pinch / hand still) | long wall: reveal the nearest material in a stretch; stays while held + 5 s |
 | click / pinch | monumental wall: open its card |
 | Esc / click empty | close card |
 | Tab / arrows, Enter | cycle / select materials by keyboard |
 | C | hand tracking on/off |
-| D | debug panel, camera preview, hand rings |
+| I | debug panel, camera preview, hand rings |
 | M | mirror camera |
 | R | reset memory, connections, selection |
-| S | sound on/off |
+| N | sound on/off |
 | T | dark / light theme |
-| V | view: overview, Wall 1, Wall 2, both monumental walls straight on, plan from above |
+| V | view: walk, overview, Wall 1, Wall 2, both monumental walls straight on, plan from above |
 | touchpad 2 fingers | swipe: turn camera · pinch: zoom |
-| 0 | reset camera |
+| 0 | walking: back to the entrance · other views: reset camera |
 | H | hide panel |
 
 ## Definition of done (per milestone)

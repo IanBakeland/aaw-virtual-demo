@@ -3,8 +3,10 @@ import { GPUComputationRenderer } from 'three/addons/misc/GPUComputationRenderer
 import { CFG, THEMES } from './config.js';
 import { CATEGORIES, PARTNER } from './materials.js';
 import { rand, gauss, clamp, setMsg } from './utils.js';
-import { nodes, hands } from './state.js';
-import { camera, ROOM, SURF, VIEWS, view, orbit, surfacePoint, pick, fitCamera, updateCamera, roomEdges, floorMask } from './room.js';
+import { nodes, hands, player } from './state.js';
+import { camera, ROOM, SURF, VIEWS, view, orbit, surfacePoint, pick, fitCamera, updateCamera, roomEdges, floorMask, roomSolids } from './room.js';
+import { initWalk, updateWalk, startWalk, requestLock, releaseLock } from './walk.js';
+import { createHand } from './hand.js';
 import { velShader, posShader, pointsVertex, pointsFragment } from './shaders.js';
 import { createReveals } from './reveal.js';
 import { swatch, swatchCache } from './swatch.js';
@@ -17,9 +19,16 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true
 renderer.setPixelRatio(Math.min(2, devicePixelRatio));
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.setClearColor(0x000000, 0);
+renderer.autoClear = false;   // two passes per frame: the room, then the visitor's hand (see frame)
 const scene = new THREE.Scene();
 const edges = roomEdges();
 scene.add(edges);
+// The interior as solid geometry (walking through it), lit softly; fog gives the 90 m its depth
+const solids = roomSolids();
+scene.add(solids.group, new THREE.HemisphereLight(0xffffff, 0x8a8a96, 1.1));
+scene.fog = new THREE.Fog(0x141418, 12, 170);
+const hand = createHand();
+const walking = () => !!VIEWS[view.i].walk;
 
 // ─── The web: materials as clouds on the walls, links as filaments ──────────
 // Along the corridor the categories repeat, a full set every ~CFG.setLength metres, on both halves of
@@ -139,7 +148,9 @@ nodes.forEach((n, i) => {
   nodeData.set([n.pos.x, n.pos.y, n.pos.z, 0], (nodes.length + i) * 4);
 });
 const nodeTex = Object.assign(new THREE.DataTexture(nodeData, nodes.length, 2, THREE.RGBAFormat, THREE.FloatType), { needsUpdate: true });
-const pointsMat = new THREE.ShaderMaterial({ ...pointsParams, uniforms: {
+// depth-tested against the solid room (the walls sit just behind the particles, see roomSolids), so the
+// entrance walls and the corridor's ends hide what is behind them
+const pointsMat = new THREE.ShaderMaterial({ ...pointsParams, depthTest: true, uniforms: {
   ...wallUniforms,
   tPos: { value: null }, tVel: { value: null }, tHome: { value: homeTex },
   uSize: { value: CFG.pointSize }, uPR: { value: renderer.getPixelRatio() },
@@ -166,21 +177,29 @@ const mirror = new THREE.Points(geo, new THREE.ShaderMaterial({ ...pointsParams,
 mirror.scale.y = -1;
 mirror.frustumCulled = false;
 mirror.renderOrder = 1;
-scene.add(floorMask(), mirror);
+const mirrorFloor = floorMask();
+scene.add(mirrorFloor, mirror);
 
 // ─── Mouse: acts as hand 0 whenever no real hand is visible ─────────────────
 const mouse = { x: 0, y: 0, inside: false, down: false };
 const hint = document.getElementById('hint');
 canvas.addEventListener('pointermove', e => {
-  mouse.x = e.clientX; mouse.y = e.clientY; mouse.inside = true; hint.style.opacity = 0;
+  mouse.x = e.clientX; mouse.y = e.clientY; mouse.inside = true; mouse.moved = true;
 });
 canvas.addEventListener('pointerleave', () => { mouse.inside = false; mouse.down = false; });
-canvas.addEventListener('pointerdown', () => { mouse.down = true; });
+canvas.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  if (walking() && !player.locked && !player.lockFailed) { requestLock(canvas); return; }   // the first click steps in
+  mouse.down = true;
+});
+initWalk(canvas, walking);
+startWalk();
 window.addEventListener('pointerup', () => { mouse.down = false; });
 // Touchpad: two-finger swipe turns the camera around the current view, pinch zooms (browsers send a
 // pinch as a wheel event with ctrlKey). A mouse wheel turns it up/down.
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
+  if (walking()) return;   // walking: you turn by looking around
   if (e.ctrlKey) orbit.zoom = clamp(orbit.zoom * Math.exp(e.deltaY * 0.01), 0.3, 2.5);
   else {
     orbit.yaw += e.deltaX * 0.0025;
@@ -189,13 +208,17 @@ canvas.addEventListener('wheel', e => {
 }, { passive: false });
 const resetOrbit = () => Object.assign(orbit, { yaw: 0, pitch: 0, zoom: 1 });
 
-const tmpTarget = new THREE.Vector3(), tmpPrev = new THREE.Vector3(), tmpVel = new THREE.Vector3();
+const tmpTarget = new THREE.Vector3(), tmpPrev = new THREE.Vector3(), tmpVel = new THREE.Vector3(), aim = new THREE.Vector2();
 const echoes = hands.map(() => ({ pos: new THREE.Vector3(), w: 0 }));
 function updateHands(dt, now) {
   detectHands(now);
   if (!track.found) {
+    // the mouse is the hand: with the pointer locked it points where you look (the centre of the view),
+    // otherwise where the cursor is. Walking, it only reaches walls within arm's length (CFG.reach).
     const h = hands[0];
-    if (mouse.inside && pick(mouse.x / innerWidth * 2 - 1, 1 - mouse.y / innerHeight * 2, CFG.hoverLift, tmpTarget)) {
+    aim.set(player.locked ? 0 : mouse.x / innerWidth * 2 - 1, player.locked ? 0 : 1 - mouse.y / innerHeight * 2);
+    if ((player.locked || mouse.inside) && pick(aim.x, aim.y, CFG.hoverLift, tmpTarget)
+        && (!walking() || camera.position.distanceTo(tmpTarget) < CFG.reach * CFG.unitsPerMetre)) {
       if (!h.active) { h.pos.copy(tmpTarget); h.vel.set(0, 0, 0); }
       h.active = true; h.seen = 0; h.target.copy(tmpTarget); h.pinchT = mouse.down ? 1 : 0;
     } else if (h.seen === 0) h.active = false;
@@ -281,6 +304,16 @@ function nearestOnWall(surf, p) {
   return best;
 }
 
+// the material on a monumental wall within pickDist of p, if any
+function nearestEnd(p) {
+  let best = null, bd = CFG.pickDist;
+  for (const n of nodes) {
+    const d = ENDS.has(n.surf) ? p.distanceTo(n.pos) : Infinity;
+    if (d < bd) { bd = d; best = n; }
+  }
+  return best;
+}
+
 function updateCards(dt) {
   hands.forEach((h, i) => {
     const el = cards[i];
@@ -304,13 +337,12 @@ function updateCards(dt) {
       reveals.select(h.revealNode, h.revealAt);   // (again every frame: keeps it showing while held)
     }
 
+    // what the hand is on: the material's name, shown next to it (walking)
+    h.label = !h.active ? '' : wall ? nearestOnWall(wall, h.pos).name : nearestEnd(h.pos)?.name ?? '';
+
     // Monumental walls: pinch / click near a material opens its card
     if (want && !h.open && !wall) {
-      let best = null, bd = CFG.pickDist;
-      for (const n of nodes) {
-        const d = ENDS.has(n.surf) ? h.pos.distanceTo(n.pos) : Infinity;
-        if (d < bd) { bd = d; best = n; }
-      }
+      const best = nearestEnd(h.pos);
       if (best) {
         h.open = true; h.node = best;
         best.opens++;
@@ -347,6 +379,9 @@ function applyTheme(name) {
   u.uShadowMix.value = th.shadowMix;
   u.uBoost.value = th.boost;
   edges.material.color.setStyle(`rgb(${th.ink})`);
+  solids.setTheme(th.room, mirrorFloor);
+  scene.fog.color.set(th.room.fog);
+  hand.setSkin(th.room.skin);
   swatchCache.clear();
   hands.forEach((h, i) => { if (h.open && h.node) openCard(i, h.node); });
 }
@@ -358,17 +393,22 @@ let debug = false;
 const tmpScreen = new THREE.Vector3(), tmpRight = new THREE.Vector3();
 function toScreen(v) {
   const p = tmpScreen.copy(v).project(camera);
-  return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight];
+  return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight, p.z < 1];   // [x, y, in front of the camera]
 }
 function drawOverlay() {
   octx.clearRect(0, 0, innerWidth, innerHeight);
   octx.textBaseline = 'alphabetic';
+  if (walking() && player.locked) {   // where you look (and point)
+    octx.fillStyle = `rgba(${THEMES[CFG.theme].ink},.7)`;
+    octx.beginPath(); octx.arc(innerWidth / 2, innerHeight / 2, 2, 0, Math.PI * 2); octx.fill();
+  }
   // leader line from an opened material to its card
   // a revealed material's name, small, at the top of its stretch
   octx.font = '600 11px ui-sans-serif, -apple-system, Helvetica, Arial, sans-serif';
   octx.textAlign = 'center';
   for (const r of reveals.active()) {
-    const [x, y] = toScreen(tmpScreen.set(r.centre.x, ROOM.H * 0.97, r.centre.z));
+    const [x, y, ahead] = toScreen(tmpScreen.set(r.centre.x, ROOM.H * 0.97, r.centre.z));
+    if (!ahead) continue;
     octx.fillStyle = `rgba(${THEMES[CFG.theme].ink},${0.75 * r.morph})`;
     octx.fillText(r.node.name.toUpperCase(), x, y);
   }
@@ -398,6 +438,13 @@ function drawOverlay() {
     octx.beginPath();
     octx.arc(x, y, (debug ? Math.abs(xr - x) : 10 + (1 - h.pinch) * 8), 0, Math.PI * 2);
     octx.stroke();
+    if (walking() && h.label) {   // within reach: the material it would touch
+      octx.font = '600 11px ui-sans-serif, -apple-system, Helvetica, Arial, sans-serif';
+      octx.textAlign = 'center';
+      octx.fillStyle = `rgba(${THEMES[CFG.theme].ink},.75)`;
+      octx.fillText(h.label.toUpperCase(), x, y + 36);
+      octx.textAlign = 'start';
+    }
   }
 
   preview.style.display = debug && track.on ? 'block' : 'none';
@@ -430,16 +477,20 @@ function updateStats(now) {
 window.addEventListener('keydown', e => {
   switch (e.key.toLowerCase()) {
     case 'c': toggleTracking(); break;
-    case 'd': debug = !debug; break;
+    case 'i': debug = !debug; break;   // (D walks)
     case 'm': CFG.mirror = !CFG.mirror; break;
     case 'h': panel.classList.toggle('hidden'); break;
     case 'r': nodes.forEach(n => { n.mem = 0; }); reveals.reset(); break;
-    case 's': toggleSound(); break;
+    case 'n': toggleSound(); break;    // (S walks)
     case 't': applyTheme(CFG.theme === 'dark' ? 'light' : 'dark'); break;
-    case '0': resetOrbit(); break;
-    case 'v':   // overview → Wall 1 → Wall 2, each wall straight on
+    case '0': if (walking()) startWalk(); else resetOrbit(); break;
+    case 'v':   // walk → overview → each wall straight on → plan
       view.i = (view.i + 1) % VIEWS.length;
       resetOrbit();
+      if (!walking()) releaseLock();
+      // the solid interior shows from inside (walking, overview); the straight-on wall views and the
+      // plan look from outside it (a 84 m wall needs distance), so they keep the open look
+      solids.group.visible = !!(VIEWS[view.i].walk || VIEWS[view.i].overview);
       document.getElementById('viewLabel').textContent = VIEWS[view.i].name;
       break;
   }
@@ -466,12 +517,24 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
+// The hint at the bottom: how to step in while walking without the pointer locked
+let hintText = '';
+function updateHint() {
+  const text = walking() && !player.locked
+    ? (player.lockFailed ? 'W A S D to walk · drag with the right mouse button to look · hold on a wall to change it'
+      : 'Click to step in · W A S D to walk · mouse to look · hold on a wall to change it · Esc to let go')
+    : walking() || mouse.moved ? '' : 'Move your mouse through the cloud · hold on a long wall to change it';
+  if (text !== hintText) { hintText = text; hint.textContent = text; }
+  hint.style.opacity = text ? 1 : 0;
+}
+
 // ─── Main loop ──────────────────────────────────────────────────────────────
 let last = performance.now(), time = 0;
 function frame(now) {
   const dt = Math.min(1 / 30, (now - last) / 1000);
   last = now; time += dt;
   fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05;
+  if (walking()) updateWalk(dt);
   updateView(dt);
   updateHands(dt, now);
   reveals.update(dt);
@@ -480,7 +543,15 @@ function frame(now) {
   gpu.compute();
   pointsMat.uniforms.tPos.value = gpu.getCurrentRenderTarget(posVar).texture;
   pointsMat.uniforms.tVel.value = gpu.getCurrentRenderTarget(velVar).texture;
+  renderer.clear();
   renderer.render(scene, camera);
+  if (walking()) {   // the hand: its own pass on top, so it never pokes into a wall
+    const h = hands[0], pose = !h.active ? 'idle' : h.pinch > 0.5 ? 'press' : 'point';
+    hand.update(dt, camera, pose, aim);
+    renderer.clearDepth();
+    renderer.render(hand.scene, camera);
+  }
+  updateHint();
   updateCards(dt);
   updateSound();
   drawOverlay();
