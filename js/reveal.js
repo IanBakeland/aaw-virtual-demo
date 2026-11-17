@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { CFG } from './config.js';
 import { CATEGORIES } from './materials.js';
-import { ROOM, SURF, surfacePoint } from './room.js';
+import { ROOM, SURF, surfacePoint, stationAt } from './room.js';
 import { SHAPES } from './shapes.js';
 import { rand, clamp } from './utils.js';
 
-// ─── Material reveal: a stretch of a long wall turns into the selected material ───
+// ─── Material reveal: a corridor screen turns into the selected material ───
 // Several visitors can do this at once: every reveal gets its own slot. Each particle has at most one
 // target (texture tTarget: xyz + slot, -1 = none). Where two reveals overlap, the particles there are
 // split between them, so the materials intertwine. When every slot is busy the oldest reveal dissolves
@@ -34,21 +34,20 @@ export function createReveals(homeData, size) {
   function start(si, { node, centre }) {
     const slot = slots[si], surf = node.surf, a = centre.z + ROOM.front, cat = node.cat;
     for (let i = 0; i < count; i++) if (targetData[i * 4 + 3] === si) targetData[i * 4 + 3] = -1;
-    // the stretch, shaped like on the Option C branch; the scale differs per material, so oak and cork differ
-    const s = { cat, a0: a - R, a1: a + R, b0: ROOM.H * 0.04, b1: ROOM.H * 0.96, big: hashName(node.name) > 0.4 };
+    // the whole screen, shaped like on the Option C branch; the scale differs per material, so oak and cork differ
+    const st = stationAt(centre.z);
+    const s = { cat, a0: st.a0, a1: st.a1, b0: st.b0, b1: st.b1, big: hashName(node.name) > 0.4 };
     const shape = SHAPES[cat];
     shape.prep?.(s);
     for (let i = 0; i < count; i++) {
       const x = homeData[i * 4], z = homeData[i * 4 + 2];
       if (Math.abs(z) > ROOM.front + 1 || (x < 0) !== (surf === SURF.wall1)) continue;   // another wall
-      const d = Math.abs(z + ROOM.front - a);
-      if (d > R || rand() > smooth((R - d) / (R * 0.4))) continue;                   // ragged edge
+      if (z + ROOM.front < st.a0 - 0.3 || z + ROOM.front > st.a1 + 0.3) continue;      // another screen
       const own = targetData[i * 4 + 3];
       if (own >= 0 && slots[own].state !== 'free' && rand() < 0.5) continue;         // overlap: intertwine
       for (let k = 0; k < 6; k++) {
         const g = shape.gen(s, k ? s.a0 + rand() * (s.a1 - s.a0) : z + ROOM.front);
-        if (!g || g[0] < 0 || g[0] > ROOM.W || g[1] < 0 || g[1] > ROOM.H) continue;
-        if (surf === SURF.wall1 && Math.abs(g[0] - ROOM.W / 2) < ROOM.entW / 2) continue;   // the entrance
+        if (!g || g[0] < s.a0 || g[0] > s.a1 || g[1] < s.b0 || g[1] > s.b1) continue;
         surfacePoint(surf, g[0], g[1], 0, p);
         targetData.set([p.x, p.y, p.z, si], i * 4);
         break;

@@ -10,7 +10,7 @@ ES modules can't load from `file://`, so serve the folder:
 python3 -m http.server 8000
 ```
 
-Open http://localhost:8000. Add `?n=448` (≈200k) or `?n=256` on slower machines (default 640 → ~410k particles).
+Open http://localhost:8000. Add `?n=640` (≈410k) for more density or `?n=256` on slower machines (default 448 → ~200k particles).
 
 ## Layout
 
@@ -19,11 +19,12 @@ index.html        markup only
 css/style.css     all styles
 js/main.js        entry: scene, GPU simulation, cards, overlay, UI, main loop
 js/materials.js   material data: replace the placeholder content here
-js/room.js        the room: walls, mirror floor, solid interior, views/camera, screen → wall raycast
+js/room.js        the room: black corridor, exit, screens + mirrors, portal, interactive screen, views/camera, raycast, free zones
 js/walk.js        first-person walking: keys, pointer lock, mouse look, collision
 js/hand.js        the visitor's procedural hand (own render pass)
 js/surfaces.js    procedural PBR textures: black plaster, ceiling panels, polished concrete
-js/reveal.js      material reveal on the long walls: slots for several visitors, transition, overlap
+js/reveal.js      material reveal on the corridor screens: slots for several visitors, transition, overlap
+js/leds.js        the LED dashes in the floor along the zebra crossing: drifting material colours, local colour zones, real light, reflections
 js/shapes.js      the material shapes (strata, truss, crystal, facade, weave, grain, growth)
 js/config.js      tuning values (CFG)
 js/shaders.js     GLSL: simulation + particle rendering
@@ -32,6 +33,57 @@ js/swatch.js      generated placeholder images per material
 js/state.js       shared state (view size, nodes, hands)
 js/utils.js       seeded random, clamp, status message
 ```
+
+## Concept: portal, LED corridor, screens (branch `feature/portal-led-corridor`)
+
+The concept after the site visit and the feedback (projection on black doesn't work, people cast shadows,
+projectors and cameras along the whole corridor are too expensive):
+
+- **The corridor** is 40 m and all black (the architect dresses it). Nothing is projected on it.
+- **Free zones** for the emergency routes: both corridor ends, and the crossing in the middle between the
+  entrance (Wall 1) and the **emergency exit** opposite it (Wall 2, behind a strip curtain, green EXIT sign).
+  The **Plan** view shows them in green.
+- **Screens**: one pair facing each other in each half (4 in total, 5 × 2.5 m), each with a **mirror** either
+  side. Seen at an angle the mirrors show the screen opposite (real reflections of the particles and the LED
+  lines), so 4 screens read as many more. Holding on a screen for 1 s turns the whole screen into the nearest
+  material (the Option C shapes); the screen opposite echoes it.
+- **LED dashes** (`leds.js`): short LED strips flush in the floor, in a dashed line along both sides of the
+  zebra crossing (`ledDash`, `ledGap`, `ledInset`). Idle they carry the materials' colours (the particles'
+  palette): every dash keeps changing colour smoothly (`ledCycle` colours/s), its neighbours a little behind
+  (`ledHue` m per colour), so the colours run down the corridor, the left
+  line half a colour ahead of the right (`ledSideShift`), so colours cross from side to side. Where a material
+  is chosen only the dashes around it take its colour, smoothly (`ledZone` m either side): a screen's reveal
+  for as long as it shows, the portal while it is built, the interactive screen for `archEcho` s after a card
+  opens. Each dash burns bright (`ledCore`) with a soft pool of light on the concrete (`ledPool`, `ledPoolW`),
+  and they cast real light in their current colour along the whole corridor (point lights every
+  `ledLightEvery` m). They show in the mirrors.
+- **The portal** (an LED arch across one end, `ROOM.arch`): the particles live on its curved inside. The hand works
+  here as on the interactive screen: pressing gathers the particles around it, clicking a material opens its
+  card and the particles settle into blocks of that material, like the stones of an arch (block length and rows
+  per category: `arch` in `materials.js`), while the card is held and `archEcho` seconds after; the LED dashes
+  near it take its colour. A material opened on the interactive screen shows here too. Walking through it, its
+  chord sounds overhead. It no longer builds itself just because someone walks up.
+- **The interactive screen** (7 × 3 m) across the other end: click (or pinch) a material to open its card.
+- **Sound**: the listener follows the camera, so every station is its own speaker. Each category has its own
+  timbre (`bell` in `materials.js`: wood short and warm, metal long and bright, glass high).
+- **Emergency mode** (`E`): steady white LED light, brighter ceiling lights, screens dimmed, sound off.
+- **Light in the dark corridor**: the screens are the main light. Each throws the colour it shows (or the
+  revealed material's) across the floor and onto the curtains opposite (an area light the size of the screen,
+  `screenLight`), so does the interactive screen, and the portal lights its passage in its material's colour
+  (`portalLight`). Light on the floor bounces back up (`bounce`, in the LED dashes' colour), lifting the
+  curtains and the ceiling. The mirrors are unlit: they show only their reflection (of the corridor screens).
+- **The room as on site** (photo, 2026-11): black velvet curtains in folds on both walls (`curtainFold`,
+  `curtainDepth`), screens and mirrors in front of them; a plain matte concrete floor (no reflection) with
+  saw-cut joints every `jointEvery` m and a **zebra crossing** down the middle of the whole corridor, from the
+  portal to the interactive screen (`zebraWidth` 2 m wide); the roof: a barrel-vault skylight (`skylightW`,
+  `skylightRise`) between flat side ceilings, arched ribs, white steel beams, two rows of tube lights,
+  sprinkler pipes and a yellow gas pipe. **During the event the corridor is dark**: the skylight is covered
+  (`skylightCovered`; uncovered it lets in `daylight`) and the tube lights are off (`houseLights`), so the
+  light comes from the screens, the portal and the LED dashes (fill `ambient` 0.22). In an emergency the tube
+  lights come on. Wall height estimated from the
+  photo: 5 m (`wallH`).
+- Default density is now `?n=448` (≈200k): the particles cover far less area than the old 84 m walls.
+  Measured: 120 fps (the display's cap) at 200k and at 410k, walking past the mirrors.
 
 ## First-person exploration (branch `feature/first-person-exploration`)
 
@@ -80,7 +132,7 @@ How it fits in:
 - **Why the walls first looked flat black**: an almost pure black colour (≈2.5 % reflectance), texture only in
   the normal map, light only near the particle clouds, and no tone mapping. Now: dark charcoal (`#3a3a40`, still
   reads black), stronger colour variation, AO, wall-washers and tone mapping.
-- **Floor reflections**: the particles drawn mirrored, additively, only on the corridor floor (stencil).
+- **Floor reflections** (superseded on `feature/portal-led-corridor`: the floor is matte): the particles drawn mirrored, additively, only on the corridor floor (stencil).
   Where the reflection lands on the floor is computed per particle; it is clearer on smooth spots, softer and
   dimmer on rough ones and the higher the particle is (a bigger point carrying the same light). Strength in
   `CFG.reflection`. A real-time approximation: the floor reflects the particles, not the walls or ceiling.
@@ -98,13 +150,16 @@ How it fits in:
 | press (hold the mouse button) | the particles near your hand gather and swirl around it (only while pressing) |
 | walking past a wall | a slight wind: nearby particles drift along with your movement (`CFG.wind`, `CFG.windReach`) |
 | right mouse drag | walking without pointer lock (where the browser doesn't allow it): look around |
-| hold 1 s (mouse button) | long wall (within reach): that stretch turns into the nearest material (≈6 m); stays while held + 15 s |
-| click on a monumental wall | open the material's card |
+| hold 1 s (mouse button) | corridor screen (within reach): the screen turns into the nearest material; stays while held + 15 s |
+| click on the interactive screen | open the material's card (the portal shows it too) |
+| press / click on the portal's inside | gathers the particles / opens the material's card, the portal builds itself out of it |
+| walk through the portal | its chord sounds |
+| E | emergency mode: white light, sound off, exits free |
 | I | developer stats (fps, particles) + hand reach rings |
 | R | reset collective memory |
 | N | sound on/off (was S; S now walks) |
 | T | dark / light theme (`?theme=light` to start light) |
-| V | view: walk → overview → Wall 1 → Wall 2 → far / near monumental wall (each straight on) → plan |
+| V | view: walk → overview → portal → screens half 1 → screens half 2 → interactive screen → plan (free zones in green) |
 | touchpad 2 fingers | other views: swipe to turn the camera around the view · pinch: zoom |
 | 0 | walking: back to the entrance · other views: reset the camera |
 

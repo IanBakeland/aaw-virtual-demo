@@ -1,16 +1,19 @@
 import * as THREE from 'three';
 import { GPUComputationRenderer } from 'three/addons/misc/GPUComputationRenderer.js';
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { CFG, THEMES } from './config.js';
 import { CATEGORIES, PARTNER } from './materials.js';
 import { rand, gauss, clamp, setMsg } from './utils.js';
 import { nodes, hands, player } from './state.js';
-import { camera, ROOM, SURF, VIEWS, view, orbit, surfacePoint, pick, fitCamera, updateCamera, roomEdges, roomSolids } from './room.js';
+import { camera, ROOM, SURF, VIEWS, view, orbit, surfacePoint, pick, fitCamera, updateCamera, roomEdges, roomSolids,
+  freeZones, stationAt } from './room.js';
 import { initWalk, updateWalk, startWalk, requestLock, releaseLock } from './walk.js';
 import { createHand } from './hand.js';
 import { velShader, posShader, pointsVertex, pointsFragment } from './shaders.js';
 import { createReveals } from './reveal.js';
 import { swatch, swatchCache } from './swatch.js';
-import { sound, toggleSound, updateSound, chime } from './sound.js';
+import { sound, toggleSound, updateSound, chime, setCalmSound } from './sound.js';
+import { createLeds } from './leds.js';
 
 // ─── Renderer + camera ──────────────────────────────────────────────────────
 const canvas = document.getElementById('gl');
@@ -26,48 +29,47 @@ renderer.toneMappingExposure = CFG.exposure;
 const scene = new THREE.Scene();
 const edges = roomEdges();
 scene.add(edges);
-// The interior as solid geometry (walking through it), lit softly; fog gives the 90 m its depth
+// The interior as solid geometry (walking through it), lit softly; fog gives the corridor its depth
 const solids = roomSolids(renderer.capabilities.getMaxAnisotropy());
+const leds = createLeds();   // the LED dashes in the floor along the zebra crossing
+const zones = freeZones();   // the emergency routes, shown on the plan
 // soft fill; from below it stands in for the light bounced off the lit floor, which shows the ceiling's panels
-scene.add(solids.group, new THREE.HemisphereLight(0xffffff, 0xe8dccb, CFG.ambient));
+const fill = new THREE.HemisphereLight(0xffffff, 0xe8dccb, CFG.ambient);
+const daylight = new THREE.DirectionalLight(0xf2f5ff, CFG.skylightCovered ? 0 : CFG.daylight);   // through the skylight, from above
+daylight.position.set(0.3, 1, 0.15);
+scene.add(solids.group, leds.group, zones, fill, daylight);
 edges.visible = false;   // the solid room has real edges; the hairlines are for the open views
 scene.fog = new THREE.Fog(0x141418, 12, 170);
+const hall = new THREE.Color();   // the halls beyond the open ends: dark (set per theme in applyTheme)
+scene.background = hall;
 const hand = createHand();
 const walking = () => !!VIEWS[view.i].walk;
 
-// ─── The web: materials as clouds on the walls, links as filaments ──────────
-// Along the corridor every category comes back once every ~CFG.setLength metres, on both halves of Wall 1
-// around the entrance, but each set in its own shuffled order (never the same one twice in a row) and a
-// little off the regular spacing, so walking along it shows no repeating pattern. The far monumental
-// wall carries one full set.
+// ─── The web: materials as clouds on the screens, links as filaments ────────
+// Every corridor screen carries all 7 categories, in its own shuffled order; the interactive screen
+// carries one full set. Each material spot keeps its surface coordinates (a along, b up) as well as its
+// position, so the curved portal works the same way as the flat screens.
 CATEGORIES.forEach(c => { c.col = new THREE.Color(); });   // set per theme in applyTheme
-function addCluster(surf, ci, cu, h) {   // all materials of category ci around spot cu on a wall of height h
-  const cv = h * (0.5 + (rand() - 0.5) * 0.3);
-  for (const [name, desc, image] of CATEGORIES[ci].items) nodes.push({
-    name, desc, image, cat: ci, surf, mem: 0, heat: 0, opens: 0,
-    pos: surfacePoint(surf, cu + gauss() * 0.45, cv + gauss() * 0.55 * h / ROOM.H),
-    sigma: 0.35 + rand() * 0.35,
-  });
+function addCluster(surf, ci, cu, b0, h) {   // all materials of category ci around spot cu on a screen from b0, h high
+  const cv = b0 + h * (0.5 + (rand() - 0.5) * 0.3);
+  for (const [name, desc, image] of CATEGORIES[ci].items) {
+    const a = cu + gauss() * 0.45, b = cv + gauss() * 0.55 * h / ROOM.H;
+    nodes.push({ name, desc, image, cat: ci, surf, a, b, pos: surfacePoint(surf, a, b), mem: 0, heat: 0, opens: 0,
+      sigma: 0.35 + rand() * 0.35 });
+  }
 }
-const half = (ROOM.W - ROOM.entW) / 2, nCat = CATEGORIES.length;
-const perHalf = Math.max(1, Math.round(half / CFG.unitsPerMetre / CFG.setLength)) * nCat, slot = half / perHalf;
+const nCat = CATEGORIES.length;
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rand() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const order = [];
-while (order.length < 2 * perHalf) {
-  let set;
-  do set = shuffle([...CATEGORIES.keys()]); while (set[0] === order.at(-1));
-  order.push(...set);
-}
-for (let s = 0; s < 2 * perHalf; s++)
-  addCluster(SURF.wall1, order[s], (s < perHalf ? slot * (s + 0.5) : ROOM.W - half + slot * (s - perHalf + 0.5))
-    + (rand() - 0.5) * slot * CFG.spotJitter, ROOM.H);
-for (let ci = 0; ci < nCat; ci++) addCluster(SURF.endFar, ci, ROOM.endW * (ci + 0.5) / nCat, ROOM.endH);
-// Wall 2 and the near monumental wall carry the same materials at the same spots: every material has
-// a twin directly opposite (across the corridor, or 90 m away at the other end)
-const TWIN = new Map([[SURF.wall1, SURF.wall2], [SURF.endFar, SURF.endNear]]);
+for (const st of ROOM.stations)
+  shuffle([...CATEGORIES.keys()]).forEach((ci, i) => addCluster(SURF.wall1, ci, st.a0 + (st.a1 - st.a0) * (i + 0.5) / nCat, st.b0, st.b1 - st.b0));
+for (let ci = 0; ci < nCat; ci++) addCluster(SURF.endNear, ci, ROOM.endW * (ci + 0.5) / nCat, 0, ROOM.endH);
+// Twins: the screen opposite carries the same materials at the same spots, and the portal carries those
+// of the interactive screen, spread along its arch: what is opened there glows in the portal, 46 m away
+const TWIN = new Map([[SURF.wall1, SURF.wall2], [SURF.endNear, SURF.arch]]);
 for (const n of nodes.slice()) {
-  const surf = TWIN.get(n.surf);
-  n.twin = { ...n, surf, pos: n.pos.clone().sub(n.surf.o).add(surf.o), twin: n };
+  const surf = TWIN.get(n.surf), toArch = surf === SURF.arch;
+  const a = toArch ? n.a / ROOM.endW * ROOM.arch.L : n.a, b = toArch ? n.b / ROOM.endH * ROOM.arch.D : n.b;
+  n.twin = { ...n, surf, a, b, pos: surfacePoint(surf, a, b), twin: n };
   nodes.push(n.twin);
 }
 // Materials blend into each other: every material leans toward its nearest neighbour of another
@@ -93,12 +95,12 @@ for (let i = 0; i < COUNT; i++) {
   if (rand() > CFG.filamentShare) {
     mi = rand() * nodes.length | 0;
     const n = nodes[mi];
-    // cloud spread over its wall: wider along it than up
-    off.copy(n.surf.u).multiplyScalar(gauss() * n.sigma * 1.8).addScaledVector(n.surf.v, gauss() * n.sigma).add(n.pos);
+    // cloud spread over its screen: wider along it than up
+    surfacePoint(n.surf, n.a + gauss() * n.sigma * 1.8, n.b + gauss() * n.sigma, 0, off);
   } else {
-    const [a, b] = links[rand() * links.length | 0], t = rand();
+    const [a, b] = links[rand() * links.length | 0], t = rand(), na = nodes[a], nb = nodes[b];
     mi = t < 0.5 ? a : b;
-    off.lerpVectors(nodes[a].pos, nodes[b].pos, t).set(off.x + gauss() * 0.35, off.y + gauss() * 0.35, off.z + gauss() * 0.35);
+    surfacePoint(na.surf, na.a + (nb.a - na.a) * t + gauss() * 0.35, na.b + (nb.b - na.b) * t + gauss() * 0.35, 0, off);
   }
   homeData.set([off.x, off.y, off.z, mi], i * 4);
   pos0.image.data.set([off.x, off.y, off.z, rand()], i * 4);   // w = per-particle seed
@@ -110,8 +112,10 @@ const wallUniforms = {   // shared by the simulation and the renderer
   uTime: { value: 0 }, ...reveals.uniforms,
   uO1: { value: SURF.wall1.o }, uN1: { value: SURF.wall1.n }, uO2: { value: SURF.wall2.o }, uN2: { value: SURF.wall2.n },
   uBox: { value: new THREE.Vector3(ROOM.halfW, ROOM.H / 2, ROOM.front) },   // half-size of the room, centred above the floor
-  uEntrance: { value: ROOM.entW / 2 },   // half-width of the opening in the middle of Wall 1
-  uEnd: { value: new THREE.Vector3(ROOM.zEnd, ROOM.endW / 2, ROOM.endH) },   // monumental walls: z (±), half-width, height
+  uEnd: { value: new THREE.Vector3(ROOM.zEnd, ROOM.endW / 2, ROOM.endH) },   // interactive screen: z, half-width, height
+  uScreen: { value: new THREE.Vector4(ROOM.stations[1].z, ROOM.screen.w / 2, ROOM.screen.y, ROOM.screen.y + ROOM.screen.h) },
+  uArch: { value: new THREE.Vector4(ROOM.arch.z, ROOM.arch.R, ROOM.arch.h, ROOM.arch.D / 2) },
+  uArchBuild: { value: new THREE.Vector4(0, 0, 1, 1) },   // set by updatePortal
   uEcho: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uEchoR: { value: CFG.handRadius * 2 },
 };
 
@@ -136,7 +140,7 @@ Object.assign(vu, wallUniforms, {
   uOrbitOpen: { value: CFG.orbitOpen }, uOrbitPinch: { value: CFG.orbitPinch },
 });
 Object.assign(posVar.material.uniforms, wallUniforms, { uDt: vu.uDt, tHome: vu.tHome });
-window.dataWeb = { CFG, uniforms: vu, reveals };   // live tuning from the console, e.g. dataWeb.uniforms.uFlow.value = 1
+window.dataWeb = { CFG, uniforms: vu, reveals, player, leds, scene, get portal() { return portal; } };   // live tuning from the console, e.g. dataWeb.uniforms.uFlow.value = 1
 const gpuErr = gpu.init();
 if (gpuErr) setMsg('GPU simulation failed: ' + gpuErr);
 
@@ -173,9 +177,8 @@ const pointsMat = new THREE.ShaderMaterial({ ...pointsParams, depthTest: true, u
   uCatColor: { value: CATEGORIES.map(c => c.col) },
   tNodes: { value: nodeTex }, uNodes: { value: nodes.length },
   uRefDist: { value: 1 }, uFog: { value: new THREE.Vector2() },
-  uWallAlpha: { value: new THREE.Vector4(1, 1, 1, 1) },   // Wall 1, Wall 2, far, near end wall: faded out when viewing another straight on
-  uReflect: { value: 1 },
-  tFloorRough: { value: solids.floorRoughness }, uFloorTile: { value: CFG.floorTile * CFG.unitsPerMetre },   // polished concrete: where it's smooth
+  uWallAlpha: { value: new THREE.Vector4(1, 1, 1, 1) },   // Wall 1, Wall 2, portal, interactive screen: faded out when viewing another straight on
+  uDim: { value: 1 }, uCalm: { value: 0 },
   uShadow: { value: new THREE.Color() }, uLight: { value: new THREE.Color() },   // set per theme in applyTheme
   uShadowMix: { value: 0.3 }, uBoost: { value: 1.15 },
 } });
@@ -184,18 +187,19 @@ points.frustumCulled = false;
 points.renderOrder = 2;
 scene.add(points);
 
-// ─── Mirror floor ───────────────────────────────────────────────────────────
-// In the installation the floor is a real mirror: nothing is projected on it, it doubles both walls.
-// Here: the same particles drawn upside down and dimmer, only where the floor is (stencil mask).
-const mirror = new THREE.Points(geo, new THREE.ShaderMaterial({ ...pointsParams,
-  uniforms: { ...pointsMat.uniforms, uReflect: { value: CFG.reflection } },
-  blending: THREE.AdditiveBlending,   // a reflection adds light to the dark floor
-  stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc,
-}));
-mirror.scale.y = -1;
-mirror.frustumCulled = false;
-mirror.renderOrder = 1;
-scene.add(solids.floor, mirror);
+// ─── Mirrors ────────────────────────────────────────────────────────────────
+// The floor is plain matte concrete: no reflection. The wall mirrors beside the screens: the particles
+// mirrored across Wall 1 (drawn where its mirrors are, stencil 2) and across Wall 2 (stencil 3). Seen at
+// an angle they show the screen opposite.
+for (const [ref, x] of [[2, -2 * ROOM.halfW], [3, 2 * ROOM.halfW]]) {
+  const m = new THREE.Points(geo, new THREE.ShaderMaterial({ ...pointsParams,
+    uniforms: { ...pointsMat.uniforms, uDim: { value: CFG.mirrorDim } },
+    stencilWrite: true, stencilRef: ref, stencilFunc: THREE.EqualStencilFunc }));
+  m.scale.x = -1; m.position.x = x;
+  m.frustumCulled = false;
+  m.renderOrder = 1;
+  scene.add(m);
+}
 
 // ─── Light ──────────────────────────────────────────────────────────────────
 // A fixed pool of point lights moves to where it's needed and fades in and out (free lights move while
@@ -243,7 +247,7 @@ function updateLight(dt) {
     lightPick = 0.3;
     focus.setFromMatrixColumn(camera.matrixWorld, 2).multiplyScalar(-8).add(camera.position);   // a little ahead of you
     ceilingLight.assign([...solids.fixtures].sort((a, b) => a.distanceToSquared(focus) - b.distanceToSquared(focus))
-      .slice(0, CFG.ceilingLights).map(p => ({ key: p, color: warm, intensity: CFG.ceilingIntensity,
+      .slice(0, CFG.ceilingLights).map(p => ({ key: p, color: warm, intensity: CFG.ceilingIntensity * (calm ? 3 : CFG.houseLights),   // off during the event, bright in an emergency
         pos: p.clone().setY(p.y - 0.05 * CFG.unitsPerMetre),
         target: p.clone().setY(0) })));   // straight down
   }
@@ -300,22 +304,22 @@ function updateHands(dt) {
     vu.uHand.value[i].set(h.pos.x, h.pos.y, h.pos.z, !h.active ? 0 : h.pinch > 0.5 ? 2 : 1);   // pressing gathers
     if (h.active) vu.uHandVel.value[i].copy(h.vel); else vu.uHandVel.value[i].set(0, 0, 0);
     vu.uPinch.value[i] = longWallAt(h.pos) ? 0 : h.pinch;   // on the long walls pressing means "hold to reveal": no tight swarm
-    // its echo: the same spot on the opposite screen (Wall 1 ↔ Wall 2 across the corridor, far ↔ near
-    // monumental wall across 90 m), following a beat behind
-    const e = echoes[i], atEnd = Math.abs(h.pos.z) > ROOM.front + ROOM.endGap / 2;
-    const fx = atEnd ? 1 : -1, fz = atEnd ? -1 : 1;
-    tmpTarget.set(h.pos.x * fx, h.pos.y, h.pos.z * fz);
+    // its echo: the same spot on the screen opposite (across the corridor), following a beat behind.
+    // The interactive screen's echo is the portal (updatePortal), not a hand.
+    const e = echoes[i], atScreen = h.active && !!longWallAt(h.pos);
+    tmpTarget.set(-h.pos.x, h.pos.y, h.pos.z);
     if (e.w < 0.01 || e.pos.distanceTo(tmpTarget) > 10) e.pos.copy(tmpTarget); else e.pos.lerp(tmpTarget, 1 - Math.exp(-dt * 3));
-    e.w += ((h.active ? clamp(0.3 + h.vel.length() * 0.15, 0, 1) : 0) - e.w) * Math.min(1, dt * 2);
+    e.w += ((atScreen ? clamp(0.3 + h.vel.length() * 0.15, 0, 1) : 0) - e.w) * Math.min(1, dt * 2);
     vu.uEcho.value[i].set(e.pos.x, e.pos.y, e.pos.z, e.w);
-    vu.uEchoVel.value[i].set(h.vel.x * fx, h.vel.y, h.vel.z * fz).multiplyScalar(e.w);
+    vu.uEchoVel.value[i].set(-h.vel.x, h.vel.y, h.vel.z).multiplyScalar(e.w);
   });
 }
 
 // ─── Collective memory: materials near a hand light up and are remembered ───
-// A touched material also glows in its twin on the opposite wall. A material revealed on a long wall
-// beckons from the monumental walls, where its information is.
-const ENDS = new Set([SURF.endFar, SURF.endNear]);
+// A touched material also glows in its twin (the screen opposite; the portal for the interactive screen).
+// A material revealed on a corridor screen beckons from the interactive screen, where its information
+// is, and from the portal.
+const ENDS = new Set([SURF.arch, SURF.endNear]);
 function updateMemory(dt) {
   const beacon = new Map();
   for (const r of reveals.active()) beacon.set(r.node.name, Math.max(beacon.get(r.node.name) ?? 0, r.morph));
@@ -334,9 +338,9 @@ function updateMemory(dt) {
 }
 
 // ─── Selecting: pinch (or hold the mouse) near a material ───────────────────
-// On a long wall the stretch around the hand turns into that material (reveal.js); its information is on
-// the monumental walls, where selecting opens its card. One card per hand, so two people (or two hands)
-// can read side by side.
+// On a corridor screen the whole screen turns into that material (reveal.js) and the LED dashes around it
+// take its colour; its information is on the interactive screen, where selecting opens its card
+// (and the portal, 46 m away, builds itself out of it); the portal works the same way. One card per hand, so two people can read side by side.
 const cards = hands.map(() => {
   const el = document.createElement('div');
   el.className = 'card';
@@ -356,10 +360,9 @@ function openCard(i, n) {
   el.querySelector('.partner').textContent = PARTNER;
   el.querySelector('.opens').textContent = `opened ${n.opens}×`;
   el.classList.add('show');
-  chime(n);
 }
 
-// which long wall a hand is at (null: a monumental wall, or nowhere)
+// which corridor wall a hand is at (null: the interactive screen, or nowhere)
 const longWallAt = p => Math.abs(p.z) > ROOM.front + 0.5 ? null : p.x < 0 ? SURF.wall1 : SURF.wall2;
 // the material nearest along that wall, whatever the height
 function nearestOnWall(surf, p) {
@@ -371,7 +374,7 @@ function nearestOnWall(surf, p) {
   return best;
 }
 
-// the material on a monumental wall within pickDist of p, if any
+// the material on the interactive screen or the portal within pickDist of p, if any
 function nearestEnd(p) {
   let best = null, bd = CFG.pickDist;
   for (const n of nodes) {
@@ -399,7 +402,7 @@ function updateCards(dt) {
         h.revealAt = h.pos.clone();
         h.revealNode.opens++;
         h.revealNode.mem = Math.min(1, h.revealNode.mem + 0.15);   // selecting counts extra for the collective memory
-        chime(h.revealNode);
+        chime(h.revealNode.cat, tmpSound.set(h.pos.x, ROOM.screen.y + ROOM.screen.h, stationAt(h.pos.z).z));   // the station's speaker
       }
       reveals.select(h.revealNode, h.revealAt);   // (again every frame: keeps it showing while held)
     }
@@ -407,7 +410,7 @@ function updateCards(dt) {
     // what the hand is on: the material's name, shown next to it (walking)
     h.label = !h.active ? '' : wall ? nearestOnWall(wall, h.pos).name : nearestEnd(h.pos)?.name ?? '';
 
-    // Monumental walls: pinch / click near a material opens its card
+    // Interactive screen and portal: pinch / click near a material opens its card
     if (want && !h.open && !wall) {
       const best = nearestEnd(h.pos);
       if (best) {
@@ -417,12 +420,16 @@ function updateCards(dt) {
         const [hx, hy] = toScreen(h.pos);
         h.cardX = hx; h.cardY = hy;
         openCard(i, best);
+        chime(best.cat, best.pos);
+        portal.show(best.cat);                                    // the portal builds itself out of it (46 m away, or right here)
+        if (best.surf === SURF.endNear) Object.assign(endZone, { cat: best.cat, until: time + CFG.archEcho });   // the LED dashes near the screen take its colour (the portal's own do already)
       }
     } else if (!want && h.open) {
       h.open = false; h.node = null;
       el.classList.remove('show');
     }
     if (!h.open || !h.node) return;
+    portal.echoUntil = time + CFG.archEcho;   // the portal stays built while the card is held, and archEcho s after
     // the card floats next to the hand, flipping sides near the right edge
     const [hx, hy] = toScreen(h.pos), w = 280, ht = el.offsetHeight;
     const right = hx + 40 + w < innerWidth - 16;
@@ -433,6 +440,94 @@ function updateCards(dt) {
     h.anchorX = right ? h.cardX : h.cardX + w;
     h.anchorY = h.cardY + 85;
   });
+}
+
+// ─── The portal: an LED arch that builds itself out of a material ────────────
+// Idle, the material web drifts over it (the twins of the interactive screen's materials). A material chosen
+// on it (grabbed by the hand, updateCards) or on the interactive screen makes the particles settle into blocks
+// of that material, like the stones of an arch (materials.js: arch = block length, rows), and the LED dashes
+// near it take its colour; walking through it, its chord sounds overhead.
+const tmpSound = new THREE.Vector3();
+const portal = {
+  build: 0, cat: 0, echoUntil: -1, side: 1,
+  show(cat) { this.cat = cat; this.echoUntil = time + CFG.archEcho; },
+  update(dt) {
+    const { arch } = ROOM, k = CFG.unitsPerMetre, p = player.pos;
+    const want = time < this.echoUntil ? 1 : 0;   // only a chosen material builds it (here or on the interactive screen)
+    this.build += (want - this.build) * (1 - Math.exp(-dt * (want ? 0.9 : 0.5)));
+    const side = Math.sign(p.z - arch.z) || 1;   // walking through it, either way
+    if (walking() && side !== this.side && Math.abs(p.x) < arch.R) chime(this.cat, tmpSound.set(0, arch.h + arch.R, arch.z), 1.6);
+    this.side = side;
+    const [len, rows] = CATEGORIES[this.cat].arch;
+    vu.uArchBuild.value.set(this.build, this.cat, len * k, rows);
+  },
+};
+
+// ─── LED zones: the dashes around a chosen material take its colour ─────────
+// A material revealed on a corridor screen colours the dashes around that screen for as long as it shows
+// (following its transition in and out); the portal colours those near it while it is built; a card opened
+// on the interactive screen colours those near the screen for archEcho seconds. Everything else keeps the
+// drifting palette (leds.js).
+const endZone = { cat: 0, until: -1, strength: 0 }, ledZoneList = [];
+function ledZones(dt) {
+  ledZoneList.length = 0;
+  for (const r of reveals.active().slice(0, 8))
+    ledZoneList.push({ z: stationAt(r.centre.z).z, color: CATEGORIES[r.node.cat].col, strength: r.morph });
+  ledZoneList.push({ z: ROOM.arch.z + ROOM.arch.D / 2, color: CATEGORIES[portal.cat].col, strength: portal.build });
+  endZone.strength += ((time < endZone.until ? 1 : 0) - endZone.strength) * (1 - Math.exp(-dt * 1.2));
+  ledZoneList.push({ z: ROOM.zEnd, color: CATEGORIES[endZone.cat].col, strength: endZone.strength });
+  return ledZoneList;
+}
+
+// ─── Light from the screens and the portal, and off the floor ───────────────
+// In the dark corridor the screens are the main light: each throws the colour it shows across the floor and
+// onto the curtains opposite (an area light the size of the screen; a revealed material takes over its
+// colour), and so does the interactive screen; the portal lights its passage in its material's colour. Some
+// of the light on the floor bounces back up (a hemisphere light from below, in the LED dashes' colour),
+// lifting the curtains and the ceiling a little.
+RectAreaLightUniformsLib.init();
+const screenLights = [], avgCol = new THREE.Color();
+function screenLight(x, y, z, w, h, lookZ, wall, station = null) {
+  const l = new THREE.RectAreaLight(0xffffff, CFG.screenLight, w, h);
+  l.position.set(x, y, z);
+  l.lookAt(0, y, lookZ);
+  l.userData = { wall, station };
+  scene.add(l);
+  screenLights.push(l);
+}
+for (const st of ROOM.stations) for (const [side, wall] of [[-1, SURF.wall1], [1, SURF.wall2]])
+  screenLight(side * (ROOM.halfW - 0.02), ROOM.screen.y + ROOM.screen.h / 2, st.z, ROOM.screen.w, ROOM.screen.h, st.z, wall, st);
+screenLight(0, ROOM.endH / 2, ROOM.zEnd - 0.02, ROOM.endW, ROOM.endH, 0, SURF.endNear);
+const portalLight = new THREE.PointLight(0xffffff, CFG.portalLight, CFG.portalRange * CFG.unitsPerMetre, 2);
+portalLight.position.set(0, ROOM.arch.h, ROOM.arch.z);
+const bounce = new THREE.HemisphereLight(0x000000, 0xffffff, CFG.bounce);
+scene.add(portalLight, bounce);
+function updateScreenLight() {
+  avgCol.setRGB(0, 0, 0);
+  for (const c of CATEGORIES) avgCol.add(c.col);
+  avgCol.multiplyScalar(1 / CATEGORIES.length);   // a screen showing the whole web
+  const dim = 1 - 0.75 * calm;
+  for (const l of screenLights) {
+    l.color.copy(avgCol);
+    for (const r of reveals.active())
+      if (l.userData.station && r.node.surf === l.userData.wall && stationAt(r.centre.z) === l.userData.station)
+        l.color.lerp(CATEGORIES[r.node.cat].col, r.morph);
+    l.intensity = CFG.screenLight * dim;
+  }
+  portalLight.color.copy(avgCol).lerp(CATEGORIES[portal.cat].col, portal.build);
+  portalLight.intensity = CFG.portalLight * dim;
+  bounce.groundColor.copy(leds.average);
+}
+
+// ─── Emergency: calm white light, sound off, exits lit (E) ──────────────────
+let calm = 0;
+function setCalm(on) {
+  calm = on ? 1 : 0;
+  setCalmSound(on);
+  pointsMat.uniforms.uCalm.value = calm;
+  fill.intensity = CFG.ambient * (on ? 3 : 1);
+  solids.setLit(on || CFG.houseLights > 0);
+  document.getElementById('viewLabel').textContent = on ? 'Emergency · calm light · sound off · exits free' : VIEWS[view.i].name;
 }
 
 // ─── Themes: dark (noir d'ivoire) or light (blanc ivoire) ────────────────────
@@ -448,7 +543,9 @@ function applyTheme(name) {
   edges.material.color.setStyle(`rgb(${th.ink})`);
   solids.setTheme(th.room);
   scene.fog.color.set(th.room.fog);
+  hall.set(th.room.fog).multiplyScalar(name === 'dark' ? 0.35 : 1);
   hand.setSkin(th.room.skin);
+  leds.setTheme();
   swatchCache.clear();
   hands.forEach((h, i) => { if (h.open && h.node) openCard(i, h.node); });
 }
@@ -473,10 +570,17 @@ function drawOverlay() {
   octx.font = '600 11px ui-sans-serif, -apple-system, Helvetica, Arial, sans-serif';
   octx.textAlign = 'center';
   for (const r of reveals.active()) {
-    const [x, y, ahead] = toScreen(tmpScreen.set(r.centre.x, ROOM.H * 0.97, r.centre.z));
+    const [x, y, ahead] = toScreen(tmpScreen.set(r.centre.x, ROOM.screen.y + ROOM.screen.h * 1.06, stationAt(r.centre.z).z));
     if (!ahead) continue;
     octx.fillStyle = `rgba(${THEMES[CFG.theme].ink},${0.75 * r.morph})`;
     octx.fillText(r.node.name.toUpperCase(), x, y);
+  }
+  if (portal.build > 0.05) {   // the portal's material, small, above it
+    const [x, y, ahead] = toScreen(tmpScreen.set(0, ROOM.arch.h + ROOM.arch.R + ROOM.arch.frame + 0.3 * CFG.unitsPerMetre, ROOM.arch.z));
+    if (ahead) {
+      octx.fillStyle = `rgba(${THEMES[CFG.theme].ink},${0.75 * portal.build})`;
+      octx.fillText(CATEGORIES[portal.cat].name.toUpperCase(), x, y);
+    }
   }
   octx.textAlign = 'start';
   for (const h of hands) {
@@ -527,24 +631,28 @@ function updateStats(now) {
     `particles    ${(COUNT / 1000).toFixed(0)}k · ${nodes.length} materials\n` +
     `pointer      ${player.locked ? 'locked' : 'free'}\n` +
     `remembered   ${remembered} materials\n` +
-    `sound        ${sound.on ? 'on' : 'off'}`;
+    `portal       ${CATEGORIES[portal.cat].name} · ${(portal.build * 100).toFixed(0)}%\n` +
+    `sound        ${sound.on ? 'on' : 'off'}${calm ? ' · emergency' : ''}`;
 }
 window.addEventListener('keydown', e => {
   switch (e.key.toLowerCase()) {
     case 'i': debug = !debug; panel.classList.toggle('hidden', !debug); break;   // developer stats + hand reach rings
     case 'r': nodes.forEach(n => { n.mem = 0; }); reveals.reset(); break;
     case 'n': toggleSound(); break;    // (S walks)
+    case 'e': setCalm(!calm); break;   // emergency
     case 't': applyTheme(CFG.theme === 'dark' ? 'light' : 'dark'); break;
     case '0': if (walking()) startWalk(); else resetOrbit(); break;
-    case 'v':   // walk → overview → each wall straight on → plan
+    case 'v':   // walk → overview → portal → each pair of screens, the interactive screen straight on → plan
       view.i = (view.i + 1) % VIEWS.length;
       resetOrbit();
       if (!walking()) releaseLock();
-      // the solid interior shows from inside (walking, overview); the straight-on wall views and the
-      // plan look from outside it (a 84 m wall needs distance), so they keep the open look
-      solids.group.visible = !!(VIEWS[view.i].walk || VIEWS[view.i].overview);
+      // the solid interior shows from inside (walking, overview, portal); the straight-on views and the
+      // plan look from outside it, so they keep the open look
+      solids.group.visible = leds.group.visible = !!(VIEWS[view.i].walk || VIEWS[view.i].overview || VIEWS[view.i].portal);
+      scene.background = solids.group.visible ? hall : null;   // inside: the halls beyond the open ends; outside: the page
       edges.visible = !solids.group.visible;
-      document.getElementById('viewLabel').textContent = VIEWS[view.i].name;
+      zones.visible = !!VIEWS[view.i].plan;
+      if (!calm) document.getElementById('viewLabel').textContent = VIEWS[view.i].name;
       break;
   }
 });
@@ -555,7 +663,7 @@ function updateView(dt) {
   u.uRefDist.value = ROOM.refDist;
   u.uFog.value.set(ROOM.refDist, ROOM.farDepth + 3);   // the far end of the room a little dimmer
   const s = VIEWS[view.i].surf;
-  wallAlpha.set(...['wall1', 'wall2', 'endFar', 'endNear'].map(k => !s || SURF[k] === s ? 1 : 0));
+  wallAlpha.set(...['wall1', 'wall2', 'arch', 'endNear'].map(k => !s || SURF[k] === s ? 1 : 0));
   u.uWallAlpha.value.lerp(wallAlpha, 1 - Math.exp(-dt * 4));
 }
 
@@ -574,9 +682,9 @@ resize();
 let hintText = '';
 function updateHint() {
   const text = walking() && !player.locked
-    ? (player.lockFailed ? 'W A S D to walk · drag with the right mouse button to look · hold on a wall to change it'
-      : 'Click to step in · W A S D to walk · mouse to look · hold on a wall to change it · Esc to let go')
-    : walking() || mouse.moved ? '' : 'Move your mouse through the cloud · hold on a long wall to change it';
+    ? (player.lockFailed ? 'W A S D to walk · drag with the right mouse button to look · hold on a screen to change it'
+      : 'Click to step in · W A S D to walk · hold on a screen to change it · walk through the portal · Esc to let go')
+    : walking() || mouse.moved ? '' : 'Move your mouse through the cloud · hold on a screen to change it';
   if (text !== hintText) { hintText = text; hint.textContent = text; }
   hint.style.opacity = text ? 1 : 0;
 }
@@ -594,7 +702,10 @@ function frame(now) {
   updateLight(dt);
   updateView(dt);
   updateHands(dt);
+  portal.update(dt);
   reveals.update(dt);
+  leds.update(time, calm, ledZones(dt));
+  updateScreenLight();
   updateMemory(dt);
   vu.uTime.value = time; vu.uDt.value = dt;
   gpu.compute();
@@ -610,7 +721,7 @@ function frame(now) {
   }
   updateHint();
   updateCards(dt);
-  updateSound();
+  updateSound(camera);
   drawOverlay();
   updateStats(now);
   requestAnimationFrame(frame);

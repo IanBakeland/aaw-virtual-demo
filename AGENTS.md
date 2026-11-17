@@ -4,7 +4,7 @@ Instructions for any coding agent (Claude Code, Codex, …) working in this fold
 
 ## What this is
 
-A Three.js/WebGL GPU particle prototype for an architectural installation at ARCHITECT@WORK Kortrijk 2027 (student project). Architectural material data becomes a living particle system on **two identical material walls facing each other (4 m apart) across a mirror floor**; touching one wall echoes directly opposite on the other. Simulated in one 3D scene. Priority: convincing visuals and reliable interaction over technical complexity.
+A Three.js/WebGL GPU particle prototype for an architectural installation at ARCHITECT@WORK Kortrijk 2027 (student project). Architectural material data becomes a living particle system on **screens in a black corridor (40 m)**: two pairs of screens facing each other with mirrors either side, an LED **portal** across one end and an **interactive screen** across the other; **LED dashes** in the floor along the zebra crossing carry each chosen material's colour down the corridor; the corridor itself is dark (skylight covered, tube lights off). The middle (entrance + emergency exit) and both ends stay free. Simulated in one 3D scene (see README, branch `feature/portal-led-corridor`). Priority: convincing visuals and reliable interaction over technical complexity.
 
 ## Run
 
@@ -20,9 +20,9 @@ Live tuning from the console: `dataWeb.uniforms.uFlow.value = 1`, `dataWeb.CFG`.
 - **Stack is fixed**: plain ES modules, `three@0.160.0` via the importmap in `index.html`, `GPUComputationRenderer`, Web Audio. No npm, no bundler, no framework, no backend, no WebGPU, no other engine.
 - **Never** replace the GPU simulation with DOM elements, CSS animations or CPU per-particle loops.
 - **Mouse must always work** without sound. Audio blocked or a GPU feature missing → short message in `#msg`, everything else keeps running.
-- **Don't remove existing features** (mirror floor, sound, collective memory, reveal, cards, echo) unless they're replaced by something that does the same job. Understand first. (Hand tracking and the controls panel were removed on request.)
+- **Don't remove existing features** (sound, collective memory, reveal, cards, echo) unless they're replaced by something that does the same job. Understand first. (Hand tracking and the controls panel were removed on request.)
 - **Data honesty**: only placeholder content, clearly marked as placeholder. Never invent real exhibitors, products, partnerships, certifications or sustainability claims. Only show fields that exist in the data.
-- **No physical-world claims**: the floor is a physical mirror (simulated as a reflection); nothing is projected on it and nothing is sensed there.
+- **No physical-world claims**: the floor is plain matte concrete (no reflection), the walls are hung with black curtains; nothing is projected on them and nothing is sensed there.
 - Out of scope: projector calibration, foot tracking, LiDAR, multi-PC setups.
 
 ## File map
@@ -31,12 +31,13 @@ Live tuning from the console: `dataWeb.uniforms.uFlow.value = 1`, `dataWeb.CFG`.
 index.html        markup only (importmap, canvases, stats panel, hint)
 css/style.css     all styles
 js/main.js        entry: renderer, scene, GPU sim setup, interaction, cards, overlay, UI, main loop
-js/room.js        room: walls (wall1/wall2), surfacePoint, pick (screen→wall, blockers when walking), views + camera, mirror floor, solid interior, edges
+js/room.js        room: curtained walls, screens + mirrors, portal, skylight roof, zebra crossings, surfacePoint, pick, views + camera, edges, free zones
 js/walk.js        first-person walking: keys, pointer lock, mouse look, collision areas
 js/hand.js        procedural first-person hand, own scene, drawn in a second pass
 js/surfaces.js    procedural PBR textures (plaster, ceiling panels, polished concrete) + world-space box UVs
 js/materials.js   ALL material content + per-category DNA params — the only place data lives
-js/reveal.js      material reveal on the long walls (slots, targets, queue, overlap)
+js/reveal.js      material reveal on the corridor screens (slots, targets, queue, overlap)
+js/leds.js        LED dashes in the floor along the zebra crossing: drifting material colours, local colour zones, real light, mirror reflections
 js/shapes.js      material shape generators (one per category)
 js/config.js      CFG: every tuning value (counts, forces, radii, budgets)
 js/shaders.js     all GLSL: velShader, posShader, points vertex/fragment (+ lines)
@@ -93,15 +94,16 @@ Never claim a feature works without having done this. If something could not be 
 | W A S D / arrows, Shift, Space | walk, run, jump (walking past moves nearby particles like a slight wind) |
 | pressing (mouse button) | gathers particles around the hand; pointing alone only stirs |
 | mouse move | walking: look (hand points at the view's centre) · other views: disturb particles |
-| hold 1 s (mouse button) | long wall: reveal the nearest material in a stretch; stays while held + 15 s |
-| click | monumental wall: open its card |
+| hold 1 s (mouse button) | corridor screen: reveal the nearest material on the whole screen; stays while held + 15 s |
+| click | interactive screen: open its card (the portal shows it too) · portal (its inside): the same, and it builds itself out of it |
+| E | emergency mode: white light, sound off |
 | Esc / click empty | close card |
 | Tab / arrows, Enter | cycle / select materials by keyboard |
 | I | stats panel + hand reach rings |
 | R | reset memory, connections, selection |
 | N | sound on/off |
 | T | dark / light theme |
-| V | view: walk, overview, Wall 1, Wall 2, both monumental walls straight on, plan from above |
+| V | view: walk, overview, portal, screens half 1, screens half 2, interactive screen, plan (free zones) |
 | touchpad 2 fingers | swipe: turn camera · pinch: zoom |
 | 0 | walking: back to the entrance · other views: reset camera |
 

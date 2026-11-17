@@ -8,15 +8,19 @@ import { clamp } from './utils.js';
 // W A S D (or the arrow keys) walk, Shift runs, Space jumps. Once the pointer is locked (click) the mouse looks
 // around and the hand points where you look; Esc gives the cursor back. Where pointer lock isn't
 // available, dragging with the right mouse button looks around instead.
-// Collision: you can stand anywhere in the corridor, the entrance corridor and the zones between the
-// corridor's open ends and the monumental walls, never closer than bodyRadius to a wall.
+// Collision: you can stand anywhere in the corridor, the entrance corridor, the zone up to the interactive
+// screen, and at the other end walk up to the portal, through it and a little into the hall beyond, never
+// closer than bodyRadius to a wall. (The emergency exit is free but not part of the visit.)
 const k = CFG.unitsPerMetre, r = CFG.bodyRadius * k;
-const { halfW: w, front: f, entW, entL, zEnd, endW } = ROOM;
+const { halfW: w, front: f, entW, entL, zEnd, endW, arch } = ROOM;
+const az0 = arch.z - arch.D / 2, az1 = arch.z + arch.D / 2;   // the portal's back (hall side) and front
 const AREAS = [   // [x0, x1, z0, z1], world units
   [-w + r, w - r, -f, f],                                // the corridor, open at both ends
   [-w - entL + r, -w + r, -entW / 2 + r, entW / 2 - r],  // the entrance corridor, through the opening in Wall 1
-  [-endW / 2 + r, endW / 2 - r, f - 0.01, zEnd - r],     // near end, up to the monumental wall
-  [-endW / 2 + r, endW / 2 - r, -zEnd + r, -f + 0.01],   // far end
+  [-endW / 2 + r, endW / 2 - r, f - 0.01, zEnd - r],     // near end, up to the interactive screen
+  [-endW / 2 + r, endW / 2 - r, az1 + r, -f + 0.01],     // far end, up to the portal
+  [-arch.R + r, arch.R - r, az0 - r - 0.01, az1 + r + 0.01],   // through the portal
+  [-endW / 2 + r, endW / 2 - r, az0 - 6 * k, az0 - r],   // beyond it: into the hall
 ];
 export const walkable = (x, z) => AREAS.some(([x0, x1, z0, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1);
 

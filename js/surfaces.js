@@ -99,7 +99,7 @@ export function panels(seed = 23) {
   return { normalMap: normalTexture(h, D, 2.6), roughnessMap: greyTexture(rough, D), map: greyTexture(tone, D, true), aoMap: greyTexture(ao, D) };
 }
 
-// Floor: dark polished concrete: aggregate, soft polish variation, a few faint hairline cracks
+// Floor: plain matte concrete: aggregate, pores, worn patches, a few faint hairline cracks (not reflective)
 export function concrete(seed = 37) {
   const rnd = mulberry32(seed);
   const h = fbm(D, rnd, [[8, 0.2], [30, 0.1], [90, 0.05]]);
@@ -114,7 +114,7 @@ export function concrete(seed = 37) {
     }
   }
   const wear = fbm(D, rnd, [[3, 1], [7, 0.6], [18, 0.3]]);
-  const rough = h.map((v, i) => 0.3 + wear[i] * 0.26 + Math.max(0, -v) * 0.4);   // polished, rougher in pores and worn spots
+  const rough = h.map((v, i) => 0.78 + wear[i] * 0.15 + Math.max(0, -v) * 0.3);   // matte, rougher still in pores and worn spots
   const tone = fbm(V, rnd, [[2, 1], [6, 0.6], [15, 0.3]]).map(v => 0.85 + v * 0.3);
   const ao = h.map(v => Math.min(1, Math.max(0.4, 0.86 + v * 0.5)));
   return { normalMap: normalTexture(h, D, 1.4), roughnessMap: greyTexture(rough, D), map: greyTexture(tone, V, true), aoMap: greyTexture(ao, D) };

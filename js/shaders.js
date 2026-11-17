@@ -33,14 +33,17 @@ vec3 curl(vec3 p){
 vec3 hash3(float n){ return fract(sin(vec3(n*127.1, n*311.7, n*74.7))*43758.5453); }
 `;
 
-// The walls are the screens: particles live flat on them. Which wall follows from where a particle's home
-// is: 0 = Wall 1 (x < 0), 1 = Wall 2 (x > 0), 2 = far monumental wall (z < 0), 3 = near one (z > 0).
+// Particles live on the screens: the corridor screens on both walls, the portal and the interactive screen.
+// Which one follows from where a particle's home is: 0 = Wall 1 (x < 0), 1 = Wall 2 (x > 0), 2 = the
+// portal (z < 0, curved), 3 = the interactive screen (z > 0).
 const WALLS = /* glsl */`
 uniform float uTime;
 uniform vec3 uO1, uN1, uO2, uN2;   // walls: a point on it, normal into the room
 uniform vec3 uBox;                 // half-size of the room, centred above the middle of the floor
-uniform float uEntrance;           // half-width of the entrance opening in the middle of Wall 1 (z = 0)
-uniform vec3 uEnd;                 // monumental walls: z (±), half-width, height
+uniform vec3 uEnd;                 // interactive screen: z, half-width, height
+uniform vec4 uScreen;              // corridor screens: |z| of their centres, half-width, bottom, top
+uniform vec4 uArch;                // portal: z, inner radius, height of its straight legs, half its depth
+uniform vec4 uArchBuild;           // portal building itself: amount 0..1, category, block length, rows across the depth
 uniform vec4 uEcho[2];             // each hand mirrored onto the opposite wall: xyz = position, w = strength
 uniform float uEchoR;              // reach of an echo
 // material reveals (reveal.js, up to 8 at once): per particle a target in tTarget (xyz + slot, -1 = none)
@@ -59,9 +62,29 @@ float wallOf(vec3 home){
   if (abs(home.z) > (uBox.z + uEnd.x) * 0.5) return home.z < 0.0 ? 2.0 : 3.0;
   return home.x < 0.0 ? 0.0 : 1.0;
 }
-vec3 wallNormal(float w){ return w == 0.0 ? uN1 : w == 1.0 ? uN2 : vec3(0.0, 0.0, w == 2.0 ? 1.0 : -1.0); }
+vec3 wallNormal(float w){ return w == 0.0 ? uN1 : w == 1.0 ? uN2 : vec3(0.0, 0.0, -1.0); }
+// The portal's LED surface: up the left leg, over the half circle, down the right leg. s = distance along
+// that profile from the left foot; its normal points into the passage.
+float archS(vec3 p){
+  float R = uArch.y, h = uArch.z;
+  if (p.y < h) return p.x < 0.0 ? p.y : 2.0 * h + 3.14159265 * R - p.y;
+  return h + R * (3.14159265 - atan(p.y - h, p.x));
+}
+vec3 archPoint(float s, float z){
+  float R = uArch.y, h = uArch.z, L = 3.14159265 * R;
+  if (s < h) return vec3(-R, s, z);
+  if (s > h + L) return vec3(R, 2.0 * h + L - s, z);
+  float th = 3.14159265 - (s - h) / R;
+  return vec3(R * cos(th), h + R * sin(th), z);
+}
+vec3 archNormal(vec3 p){
+  if (p.y < uArch.z) return vec3(p.x < 0.0 ? 1.0 : -1.0, 0.0, 0.0);
+  return vec3(-normalize(p.xy - vec2(0.0, uArch.z) + 1e-5), 0.0);
+}
+vec3 surfNormal(vec3 p, float w){ return w == 2.0 ? archNormal(p) : wallNormal(w); }
 vec3 onWall(vec3 p, float w){
-  if (w > 1.5) { p.z = w == 2.0 ? -uEnd.x : uEnd.x; return p; }
+  if (w == 2.0) return archPoint(archS(p), p.z);
+  if (w == 3.0) { p.z = uEnd.x; return p; }
   vec3 n = wallNormal(w);
   return p - n * dot(p - (w == 0.0 ? uO1 : uO2), n);
 }
@@ -81,9 +104,20 @@ uniform float uRadius, uGrab, uRelease, uFollowK, uStir, uOrbitOpen, uOrbitPinch
 uniform vec3 uRevealDna[8];   // material DNA of each reveal: stiffness, folding, turbulence
 ${NOISE}
 ${WALLS}
+// The portal built: the home snapped into blocks along the arch, row after row across its depth, every
+// other row half a block on (a bond), with joints between the blocks
+vec3 archBlock(vec3 q){
+  float L = uArchBuild.z, D = uArch.w * 2.0, rh = D / uArchBuild.w;
+  float zz = clamp(uArch.x + uArch.w - q.z, 0.0, D - 1e-3), r = floor(zz / rh), sh = mod(r, 2.0) * 0.5 * L;
+  float s = archS(q) + sh;
+  s = (floor(s / L) + 0.5 + (fract(s / L) - 0.5) * 0.8) * L - sh;
+  zz = (r + 0.5 + (fract(zz / rh) - 0.5) * 0.75) * rh;
+  return archPoint(s, uArch.x + uArch.w - zz);
+}
 void main(){
   vec2 uv = gl_FragCoord.xy / resolution.xy;
   vec4 P = texture2D(texturePosition, uv), V = texture2D(textureVelocity, uv), H = texture2D(tHome, uv);
+  float w = wallOf(H.xyz);
   vec3 p = P.xyz, v = V.xyz;
   float seed = P.w, attach = V.w;
 
@@ -108,6 +142,12 @@ void main(){
       fold *= mix(1.0, dna.y, R.w);
       flow *= mix(1.0, dna.z, R.w) * (1.0 + burst * 0.5);
     }
+  }
+  // the portal building itself: the cloud settles into blocks of the material, stiffer and calmer
+  if (w == 2.0 && uArchBuild.x > 0.0) {
+    float b = uArchBuild.x;
+    home = mix(home, archBlock(H.xyz), b);
+    homeK *= 1.0 + 1.5 * b; fold *= 1.0 - 0.85 * b; flow *= 1.0 - 0.6 * b;
   }
 
   // rest shape: home displaced by slow, coherent noise → folding sheets
@@ -160,7 +200,7 @@ void main(){
   v *= exp(-uDrag * (1.0 + attach) * uDt);
   float sp = length(v);
   if (sp > uMaxSpeed) v *= uMaxSpeed / sp;
-  vec3 n = wallNormal(wallOf(H.xyz));
+  vec3 n = surfNormal(p, w);
   v -= n * dot(v, n);         // move only within the wall
   gl_FragColor = vec4(v, attach);
 }`;
@@ -178,12 +218,13 @@ void main(){
 // N = number of categories (sizes the colour array)
 export const pointsVertex = N => /* glsl */`
 uniform sampler2D tPos, tVel, tHome, tNodes;
-uniform float uSize, uPR, uRefDist, uReflect, uNodes, uFloorTile;
-uniform sampler2D tFloorRough;   // the floor's roughness (G): reflections are clearer where it's smooth
+uniform float uSize, uPR, uRefDist, uNodes;
 uniform vec2 uFog;
 uniform vec4 uWallAlpha;
 uniform vec3 uShadow, uLight;      // theme: what shadows sink into, highlight colour
 uniform float uShadowMix, uBoost;
+uniform float uCalm;               // emergency: everything calms down and dims, so the exits stand out
+uniform float uDim;                // seen in a wall mirror: a little dimmer
 ${WALLS}
 uniform vec3 uCatColor[${N}];
 uniform float uRevealCat[8];       // category of each reveal
@@ -201,6 +242,8 @@ void main(){
   // materials blend: the further a particle has drifted toward the neighbouring category, the more it takes its colour
   float bl = smoothstep(0.0, 1.0, clamp(dot(P.xyz - A, AB) / max(dot(AB, AB), 1e-4), 0.0, 1.0));
   vec3 base = mix(uCatColor[int(S.b + 0.5)], uCatColor[int(Q.b + 0.5)], bl);
+  float w = wallOf(H.xyz);
+  if (w == 2.0) base = mix(base, uCatColor[int(uArchBuild.y + 0.5)], smoothstep(0.15, 0.8, uArchBuild.x));   // the portal's material
   // a reveal holding this particle: it takes the material's colour, size and opacity, and flashes mid-transition
   vec4 T = texture2D(tTarget, ref);
   float rm = 0.0, burst = 0.0; vec2 look = vec2(1.0);
@@ -231,26 +274,18 @@ void main(){
   gl_PointSize = min(uSize * uPR * look.x * (0.45 + rnd) * (1.0 + mem * 0.7 + glow * 0.5 + ring * 0.5 + burst * 0.25) * (uRefDist / -mv.z),
                      uSize * uPR * 4.0);                  // close to the camera: grain, not blobs
   float fog = smoothstep(uFog.x, uFog.y, -mv.z);             // far particles fade into the room
-  float w = wallOf(H.xyz);
-  vAlpha = mix(0.85, 0.4, fog) * look.y * (w == 0.0 ? uWallAlpha.x : w == 1.0 ? uWallAlpha.y : w == 2.0 ? uWallAlpha.z : uWallAlpha.w);
-  // only what lands inside a wall is projected: soft cut-off at the edges
+  vAlpha = mix(0.85, 0.4, fog) * look.y * uDim * (1.0 - 0.75 * uCalm)
+         * (w == 0.0 ? uWallAlpha.x : w == 1.0 ? uWallAlpha.y : w == 2.0 ? uWallAlpha.z : uWallAlpha.w);
+  // only what lands on a screen is shown: soft cut-off at its edges
   float outside;
-  if (w < 1.5) { vec3 q = abs(P.xyz - vec3(0.0, uBox.y, 0.0)) - uBox; outside = max(max(q.x, q.y), q.z); }
+  if (w < 1.5) outside = max(abs(abs(P.z) - uScreen.x) - uScreen.y, abs(P.y - (uScreen.z + uScreen.w) * 0.5) - (uScreen.w - uScreen.z) * 0.5);
+  else if (w == 2.0) outside = max(-P.y, abs(P.z - uArch.x) - uArch.w);
   else outside = max(abs(P.x) - uEnd.y, abs(P.y - uEnd.z * 0.5) - uEnd.z * 0.5);
   vAlpha *= 1.0 - smoothstep(0.0, 0.15, outside);
-  if (w == 0.0) vAlpha *= smoothstep(uEntrance, uEntrance + 0.15, abs(P.z));   // nothing to project on in the opening
-  // reflection in the mirror floor (same particles drawn upside down, see main.js): dimmer, fading with height
-  // reflection in the polished concrete floor (same particles drawn upside down, additively, see main.js):
-  // where on the floor it appears is where the eye ray to the mirrored particle crosses y = 0. Clearer on
-  // smooth spots, dimmer and softer on rough ones and the higher the particle is. Softer = a bigger point
-  // carrying the same light (alpha / area), so the blur spreads the reflection instead of brightening it.
-  if (uReflect < 1.0) {
-    vec2 onFloor = mix(cameraPosition.xz, P.xz, cameraPosition.y / (cameraPosition.y + max(P.y, 0.0)));
-    float rough = texture2D(tFloorRough, onFloor / uFloorTile).g;
-    float lift = smoothstep(0.0, uBox.y * 2.0, P.y), blur = 2.2 + rough * 3.0 + lift * 3.0;
-    vAlpha *= uReflect * mix(1.0, 0.3, smoothstep(0.25, 0.6, rough)) * (1.0 - 0.7 * lift) / (blur * blur);
-    gl_PointSize = min(gl_PointSize * blur, uSize * uPR * 7.0);   // capped: huge soft points cost a lot of fill
-  }
+  // in a wall mirror (uDim < 1) only the corridor screens are reflected: seen at a grazing angle the portal
+  // and the interactive screen far away would otherwise pile up into a white blur (the reflection isn't
+  // occluded by the curtains)
+  if (uDim < 1.0 && w > 1.5) vAlpha = 0.0;
   vColor = col;
 }`;
 

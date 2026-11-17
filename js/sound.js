@@ -1,14 +1,17 @@
+import * as THREE from 'three';
 import { CFG } from './config.js';
 import { clamp } from './utils.js';
 import { hands, nodes } from './state.js';
-import { ROOM } from './room.js';
+import { CATEGORIES } from './materials.js';
 
 // ─── Sound: calm, spatial ambience that follows the hands ───────────────────
-// Everything is generated live with Web Audio, no sound files.
+// Everything is generated live with Web Audio, no sound files. The listener is where the camera is, so
+// every sound comes from its place in the room: each screen is a station with its own speaker, the
+// portal sounds overhead as you walk through it.
 // D major pentatonic: each category has its own note, so moving through the web is audible.
 const SCALE = [293.66, 329.63, 369.99, 440.0, 493.88, 587.33, 659.25];
 const PAD = [73.42, 110.0, 146.83, 185.0, 220.0, 329.63];   // open D chord for the drone
-export const sound = { ctx: null, on: false, master: null, bus: null, padFilter: null, pads: [], voices: [] };
+export const sound = { ctx: null, on: false, calm: false, master: null, bus: null, padFilter: null, pads: [], voices: [] };
 
 const makePanner = ctx => new PannerNode(ctx, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 1, rolloffFactor: 0.8 });
 function setPos(p, [x, y, z], t, immediate = false) {
@@ -17,8 +20,8 @@ function setPos(p, [x, y, z], t, immediate = false) {
     if (immediate) param.value = v; else param.setTargetAtTime(v, t, 0.12);
   }
 }
-// world position → metres around the listener (who faces the screen)
-const toAudio = v => [v.x / ROOM.halfW * 3, (v.y / ROOM.H * 2 - 1) * 1.2, -1.5 - (ROOM.front - v.z) * 0.25];
+// world position → metres (the listener follows the camera, see updateSound)
+const toAudio = v => [v.x / CFG.unitsPerMetre, v.y / CFG.unitsPerMetre, v.z / CFG.unitsPerMetre];
 
 function initSound() {
   const ctx = new AudioContext();
@@ -91,16 +94,28 @@ export async function toggleSound() {
   const ctx = sound.ctx, t = ctx.currentTime;
   sound.on = !sound.on;
   sound.master.gain.cancelScheduledValues(t);
-  if (sound.on) { await ctx.resume(); sound.master.gain.setTargetAtTime(CFG.volume, ctx.currentTime, 1.2); }
+  if (sound.on) { await ctx.resume(); setVolume(1.2); }
   else sound.master.gain.setTargetAtTime(0, t, 0.4);
 }
+const setVolume = (ease = 0.4) => sound.master.gain.setTargetAtTime(sound.calm ? 0 : CFG.volume, sound.ctx.currentTime, ease);
+// emergency: the sound stops (and comes back after, if it was on)
+export function setCalmSound(calm) {
+  sound.calm = calm;
+  if (sound.on) setVolume();
+}
 
-export function updateSound() {
+const fwd = new THREE.Vector3();
+export function updateSound(camera) {
   if (!sound.on) return;
-  const t = sound.ctx.currentTime;
-  for (const p of sound.pads) {
+  const t = sound.ctx.currentTime, L = sound.ctx.listener, [lx, ly, lz] = toAudio(camera.position);
+  camera.getWorldDirection(fwd);
+  if (L.positionX) {
+    for (const [param, v] of [[L.positionX, lx], [L.positionY, ly], [L.positionZ, lz], [L.forwardX, fwd.x],
+      [L.forwardY, fwd.y], [L.forwardZ, fwd.z], [L.upX, 0], [L.upY, 1], [L.upZ, 0]]) param.setTargetAtTime(v, t, 0.05);
+  } else { L.setPosition(lx, ly, lz); L.setOrientation(fwd.x, fwd.y, fwd.z, 0, 1, 0); }
+  for (const p of sound.pads) {   // the drone drifts around wherever you are
     p.angle += p.speed / 60;
-    setPos(p.pan, [Math.cos(p.angle) * p.r, p.y, Math.sin(p.angle) * p.r], t);
+    setPos(p.pan, [lx + Math.cos(p.angle) * p.r, ly + p.y, lz + Math.sin(p.angle) * p.r], t);
   }
   // the more the web remembers, the warmer and more open the drone
   const avgMem = nodes.reduce((a, n) => a + n.mem, 0) / nodes.length;
@@ -120,19 +135,21 @@ export function updateSound() {
   });
 }
 
-// soft bell when a material opens, placed where the material is
-export function chime(n) {
-  if (!sound.on) return;
-  const ctx = sound.ctx, t = ctx.currentTime, f = SCALE[n.cat] * 2;
+// The material's own sound from the speaker where it is (a station, the interactive screen, the portal):
+// its category's note with that category's partials and decay (materials.js): wood short and warm,
+// metal long and bright, glass high
+export function chime(cat, pos, gain = 1) {
+  if (!sound.on || sound.calm) return;
+  const ctx = sound.ctx, t = ctx.currentTime, f = SCALE[cat] * 2, { partials, decay } = CATEGORIES[cat].bell;
   const pan = makePanner(ctx);
-  setPos(pan, toAudio(n.pos), t, true);
+  setPos(pan, toAudio(pos), t, true);
   pan.connect(sound.bus);
-  [[1, 0.08], [2.01, 0.03], [3.0, 0.012]].forEach(([m, a], k) => {
+  partials.forEach(([m, a], k) => {
     const o = new OscillatorNode(ctx, { frequency: f * m }), g = new GainNode(ctx, { gain: 0 });
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(a, t + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 3.5 - k);
+    g.gain.linearRampToValueAtTime(a * gain, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + decay * (1 - k * 0.15));
     o.connect(g).connect(pan);
-    o.start(t); o.stop(t + 4);
+    o.start(t); o.stop(t + decay + 0.5);
   });
 }
