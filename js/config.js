@@ -1,19 +1,49 @@
 // ─── Tuning ─────────────────────────────────────────────────────────────────
 const params = new URLSearchParams(location.search);
 export const CFG = {
-  size: +params.get('n') || 640,   // particles = size² ≈ 410k (?n=448 ≈ 200k, ?n=256 for slower machines)
+  size: +params.get('n') || 448,   // particles = size² ≈ 200k (?n=640 ≈ 410k, ?n=256 for slower machines)
   seed: 7,
-  // room: two walls facing each other across the floor (see room.js), in metres
+  // room: the black corridor (see room.js), in metres
   gap: 4,               // distance between the walls
-  wallL: 84, wallH: 3.5, // corridor wall length and height: the end walls stand 90 m apart (84 + 2 × endGap)
+  wallL: 40, wallH: 5,  // corridor length and height (height estimated from the site photo): the portal and the interactive screen stand 46 m apart (40 + 2 × endGap)
   entranceW: 2.5, entranceL: 6,   // side corridor joining the middle of Wall 1: width, length (plain walls)
-  // material reveal on the long walls (reveal.js)
-  revealRadius: 3,      // metres either side of the hand
-  revealDwell: 1,       // seconds of holding before the wall changes
+  exitW: 2, doorH: 2.4, // emergency exit opposite the entrance (in Wall 2), behind a strip curtain: always free
+  freeEnd: 3, freeMid: 1.5,   // kept free for the emergency routes: at both corridor ends, and around the entrance and exit
+  // as on site: black velvet curtains on the walls, a skylight down the middle of the roof, matte concrete
+  curtainFold: 0.32, curtainDepth: 0.12,    // width and depth of a fold
+  skylightW: 1.8, skylightRise: 0.6,        // the barrel-vault skylight: width, how high it arches
+  skylightCovered: true,                    // blacked out for the event: the corridor itself is dark
+  daylight: 1.1,                            // daylight falling through it when it isn't covered
+  houseLights: 0,                           // the tube lights during the event (share of ceilingIntensity): off; on in an emergency
+  jointEvery: 6,                            // metres between the saw-cut joints across the floor
+  zebraStripe: 0.5, zebraWidth: 2,          // the zebra crossing down the whole corridor: stripe width (= gap), width across
+  // the screens in the corridor: one pair facing each other in each half, with mirrors either side of each screen
+  screenW: 5, screenH: 2.5, screenY: 0.3,   // width, height, bottom edge above the floor
+  mirrorW: 1.2, mirrorGap: 0.3,             // mirror panels: width, gap to the screen
+  mirrorDim: 0.85,                          // how bright the screens opposite look in the mirrors
+  // the portal (LED arch) at one end: grab a material on it and it builds itself out of that material
+  archR: 1.5, archLeg: 2, archDepth: 1.6, archFrame: 0.35,   // inner radius, height of the straight legs, depth, frame
+  archEcho: 8,          // seconds it shows a material chosen on it or on the interactive screen (46 m away)
+  // LED dashes in the floor along both sides of the zebra crossing (leds.js)
+  ledDash: 0.5, ledGap: 0.5,  // metres: a dash, the gap to the next (in step with the zebra stripes)
+  ledInset: 0.3,              // metres between the zebra crossing's edge and the dashes
+  ledGlow: 0.5,         // brightness of their colours (share of the materials' colours)
+  ledHue: 4,            // metres per colour in the gradient of the materials' colours along the corridor
+  ledCycle: 0.3,        // colours per second each dash moves on through the palette (always changing, even idle)
+  ledSideShift: 0.5,    // the left line runs this many colours ahead of the right: colours cross from side to side
+  ledZone: 7,           // metres either side of a chosen material whose dashes take its colour
+  ledCore: 2.2,         // brightness of a dash itself: bright enough to burn toward white, as a real LED does
+  ledPool: 0.75, ledPoolW: 1.2,   // the pool of light on the floor around each dash: strength, width (m)
+  ledLightEvery: 2.5, ledLight: 3, ledLightRange: 4,   // real light from the dashes along the whole corridor: every so many m, intensity, range (m)
+  // light thrown into the corridor by the screens and the portal, and bounced back off the floor
+  screenLight: 4,       // each screen: an area light the size of the screen, in the colour it shows
+  portalLight: 5, portalRange: 6,   // the portal: a light inside the arch (range in m)
+  bounce: 0.9,          // light bouncing off the lit floor: lifts the curtains and the ceiling a little
+  // material reveal on the corridor screens (reveal.js)
+  revealRadius: 3,      // metres: two selections closer than this on a screen are the same one
+  revealDwell: 1,       // seconds of holding before the screen changes
   revealIn: 2.2, revealHold: 15, revealOut: 2.2,   // seconds: transition in, showing after letting go, transition out
-  setLength: 12,       // metres of corridor per full set of the 7 categories (each set shuffled, main.js)
-  spotJitter: 0.6,     // how far a material spot may shift from the regular spacing (share of its slot)
-  endGap: 3, endWallW: 7, endWallH: 3,   // the two monumental walls across the open ends (max 7 × 3 m): distance from the end, size
+  endGap: 3, endWallW: 7, endWallH: 3,   // the interactive screen across one open end (7 × 3 m) and the portal across the other: distance from the end, size
   unitsPerMetre: 2,     // world units per metre (particle tuning below is in world units)
   fov: 55,              // vertical field of view (degrees)
   fitMargin: 1.06,      // breathing room around the room when fitting the camera
@@ -29,7 +59,7 @@ export const CFG = {
   // the room's surfaces and light (surfaces.js, room.js)
   wallTile: 2.4, floorTile: 3.1,   // metres per texture tile (detail); the colour variation repeats ~4× wider
   beamEvery: 6,         // metres between the beams under the corridor ceiling
-  ambient: 0.8,         // soft fill light (dark materials keep it dark); the ceiling lights and particles do the rest
+  ambient: 0.22,        // soft fill light: low, the corridor is dark (the screens, the portal and the LED dashes light it); ×3 in an emergency
   lightEvery: 3,        // metres between the recessed ceiling lights (one row down the middle)
   ceilingLights: 6, ceilingIntensity: 60, ceilingRange: 8,   // the lit ones: those around where you look (range in metres)
   ceilingCone: 1.05,    // half-angle of their soft cone (radians)
@@ -47,10 +77,9 @@ export const CFG = {
   drag: 2.2,
   maxSpeed: 7,
   filamentShare: 0.4,   // share of particles on the bridges between neighbouring categories
-  // the two walls react to each other
-  echo: 0.6,            // how strongly a touched material glows in its twin on the opposite wall
+  // the two screens of a pair react to each other, and so do the interactive screen and the portal
+  echo: 0.6,            // how strongly a touched material glows in its twin (opposite screen, or the portal)
   echoRipple: 3,        // strength of the rings spreading opposite a hand
-  reflection: 0.35,     // strength of the particles' reflection in the polished concrete floor (additive, soft)
   // hands
   handRadius: 1.3,      // world units: particles this close are picked up
   grab: 2.6,            // how fast particles attach per second
@@ -73,7 +102,7 @@ export const CFG = {
 export const THEMES = {
   // room: the interior's surfaces (walls carry the projection, the corridor floor is the mirror) and fog
   dark:  { shadow: '#18181e', light: '#f7f2e4', ink: '236,230,211', shadowMix: 0.2, boost: 1.3,
-           room: { wall: '#3a3a40', ceiling: '#3d3d43', floor: '#323238', fixture: '#8a8478', fog: '#141418', skin: '#b8a796' } },
+           room: { wall: '#3a3a40', ceiling: '#d6d3cb', floor: '#7f7e79', fixture: '#ffffff', fog: '#141418', skin: '#b8a796' } },
   light: { shadow: '#23232b', light: '#f7f2e4', ink: '35,35,43', shadowMix: 0.35, boost: 1.0,
-           room: { wall: '#ebe5d2', ceiling: '#ddd6c2', floor: '#d9d2be', fixture: '#fff8ea', fog: '#e4ddc9', skin: '#c9a88e' } },
+           room: { wall: '#ebe5d2', ceiling: '#e3dfd6', floor: '#9c9a94', fixture: '#ffffff', fog: '#e4ddc9', skin: '#c9a88e' } },
 };

@@ -7,6 +7,10 @@ architectural material data becomes a living particle system on **two identical 
 
 > Architecture is not just made from materials. It emerges from the relationships between materials, space and the people moving through it.
 
+> **Concept change (2026-11-11, branch `feature/portal-led-corridor`):** after the site visit and the teacher's feedback the corridor is 40 m and all black (no projection: black doesn't reflect, visitors cast shadows, too expensive). The web lives on 4 screens (2 pairs, mirrors either side), an LED portal at one end (builds itself out of a material as you walk up, colours the LED dashes near it) and a 7 × 3 m interactive screen at the other (cards). LED dashes in the floor along the zebra crossing carry the materials' colours, and around a chosen material take its colour; the middle (entrance + emergency exit with strip curtain) and both ends stay free; `E` = emergency mode. As on site (photo): black velvet curtains on the walls, a matte concrete floor (no reflection) with a zebra crossing down the whole corridor, a barrel-vault skylight roof (covered for the event: the corridor is dark, tube lights off except in an emergency) with white steel beams, 5 m high. Details in the README. Superseded below: the 84 m projected walls, the mirror floor as a projection surface, the far monumental wall.
+>
+> **Portal touchable (2026-11-13):** the hand works on the portal's inside as it did on the monumental wall: `pick()` hits the arch (`hitArch` in room.js, inside faces only), pressing gathers the particles (tight swarm), clicking a material opens its card and the portal builds itself out of it. Verified: syntax + ray/arch self-check in Node. Walking up no longer builds it (`archNear` removed): only a material chosen on it or on the interactive screen does, while the card is held + `archEcho` s. Not verified in the browser (extension not connected): visuals, fps, real mouse input.
+
 Working rules for whoever implements this: see [AGENTS.md](AGENTS.md).
 
 ---
