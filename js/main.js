@@ -14,10 +14,12 @@ import { createReveals } from './reveal.js';
 import { swatch, swatchCache } from './swatch.js';
 import { sound, toggleSound, updateSound, chime, setCalmSound } from './sound.js';
 import { createLeds } from './leds.js';
+import { createXR } from './xr.js';
 
 // ─── Renderer + camera ──────────────────────────────────────────────────────
 const canvas = document.getElementById('gl');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, stencil: true });
+// antialiasing only on a headset: MSAA is nearly free on its tiled GPU, and edges shimmer in VR
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: CFG.vr, alpha: true, stencil: true });
 renderer.setPixelRatio(Math.min(CFG.maxPixelRatio, devicePixelRatio));
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.setClearColor(0x000000, 0);
@@ -140,7 +142,7 @@ Object.assign(vu, wallUniforms, {
   uOrbitOpen: { value: CFG.orbitOpen }, uOrbitPinch: { value: CFG.orbitPinch },
 });
 Object.assign(posVar.material.uniforms, wallUniforms, { uDt: vu.uDt, tHome: vu.tHome });
-window.dataWeb = { CFG, uniforms: vu, reveals, player, leds, scene, get portal() { return portal; } };   // live tuning from the console, e.g. dataWeb.uniforms.uFlow.value = 1
+window.dataWeb = { CFG, uniforms: vu, reveals, player, leds, scene, get portal() { return portal; }, get fps() { return fps; }, renderer };   // live tuning from the console, e.g. dataWeb.uniforms.uFlow.value = 1
 const gpuErr = gpu.init();
 if (gpuErr) setMsg('GPU simulation failed: ' + gpuErr);
 
@@ -282,18 +284,34 @@ canvas.addEventListener('wheel', e => {
 }, { passive: false });
 const resetOrbit = () => Object.assign(orbit, { yaw: 0, pitch: 0, zoom: 1 });
 
+// ─── VR ─────────────────────────────────────────────────────────────────────
+// In the headset you always walk; point sizes follow its pixel ratio (three sets 1 while presenting)
+const setPR = () => { pointsMat.uniforms.uPR.value = renderer.getPixelRatio(); };
+const xr = createXR(renderer, scene, {
+  onEnter: () => { if (!sound.on) toggleSound(); },   // the button's click: sound needs one
+  onStart: () => { setView(0); setPR(); hint.style.opacity = 0; },
+  onEnd: () => { camera.fov = CFG.fov; setPR(); resize(); },   // (the headset left its own field of view on the camera)
+});
+
 const tmpTarget = new THREE.Vector3(), tmpPrev = new THREE.Vector3(), tmpVel = new THREE.Vector3(), aim = new THREE.Vector2();
 const echoes = hands.map(() => ({ pos: new THREE.Vector3(), w: 0 }));
+// at: the point on a screen the hand is on (null: none) · down: pressing
+function aimHand(h, at, down) {
+  if (!at) { h.active = false; return; }
+  if (!h.active) { h.pos.copy(at); h.vel.set(0, 0, 0); }
+  h.active = true; h.target.copy(at); h.pinchT = down ? 1 : 0;
+}
 function updateHands(dt) {
-  // the mouse is the hand: with the pointer locked it points where you look (the centre of the view),
-  // otherwise where the cursor is. Walking, it only reaches walls within arm's length (CFG.reach).
-  const h = hands[0];
-  aim.set(player.locked ? 0 : mouse.x / innerWidth * 2 - 1, player.locked ? 0 : 1 - mouse.y / innerHeight * 2);
-  if ((player.locked || mouse.inside) && pick(aim.x, aim.y, CFG.hoverLift, tmpTarget)
-      && (!walking() || camera.position.distanceTo(tmpTarget) < CFG.reach * CFG.unitsPerMetre)) {
-    if (!h.active) { h.pos.copy(tmpTarget); h.vel.set(0, 0, 0); }
-    h.active = true; h.target.copy(tmpTarget); h.pinchT = mouse.down ? 1 : 0;
-  } else h.active = false;
+  // in VR your own hands (xr.js). Otherwise the mouse is the hand: with the pointer locked it points where
+  // you look (the centre of the view), otherwise where the cursor is. Walking, it only reaches walls within
+  // arm's length (CFG.reach).
+  if (xr.on) xr.aim().forEach(([at, down], i) => aimHand(hands[i], at, down));
+  else {
+    aim.set(player.locked ? 0 : mouse.x / innerWidth * 2 - 1, player.locked ? 0 : 1 - mouse.y / innerHeight * 2);
+    const ok = (player.locked || mouse.inside) && pick(aim.x, aim.y, CFG.hoverLift, tmpTarget)
+      && (!walking() || camera.position.distanceTo(tmpTarget) < CFG.reach * CFG.unitsPerMetre);
+    aimHand(hands[0], ok && tmpTarget, mouse.down);
+  }
 
   hands.forEach((h, i) => {
     tmpPrev.copy(h.pos);
@@ -359,7 +377,9 @@ function openCard(i, n) {
   el.querySelector('p').textContent = n.desc;
   el.querySelector('.partner').textContent = PARTNER;
   el.querySelector('.opens').textContent = `opened ${n.opens}×`;
-  el.classList.add('show');
+  if (!xr.on) el.classList.add('show');
+  else xr.card(i, { image: n.image || swatch(n), cat: c.name, color: c.color, name: n.name, desc: n.desc,
+    partner: PARTNER, opens: `opened ${n.opens}×` });
 }
 
 // which corridor wall a hand is at (null: the interactive screen, or nowhere)
@@ -427,9 +447,11 @@ function updateCards(dt) {
     } else if (!want && h.open) {
       h.open = false; h.node = null;
       el.classList.remove('show');
+      xr.card(i, null);
     }
     if (!h.open || !h.node) return;
     portal.echoUntil = time + CFG.archEcho;   // the portal stays built while the card is held, and archEcho s after
+    if (xr.on) { xr.placeCard(i, h.node.pos); return; }
     // the card floats next to the hand, flipping sides near the right edge
     const [hx, hy] = toScreen(h.pos), w = 280, ht = el.offsetHeight;
     const right = hx + 40 + w < innerWidth - 16;
@@ -488,6 +510,7 @@ function ledZones(dt) {
 RectAreaLightUniformsLib.init();
 const screenLights = [], avgCol = new THREE.Color();
 function screenLight(x, y, z, w, h, lookZ, wall, station = null) {
+  if (!CFG.screenLight) return;   // VR: too heavy per pixel on a headset
   const l = new THREE.RectAreaLight(0xffffff, CFG.screenLight, w, h);
   l.position.set(x, y, z);
   l.lookAt(0, y, lookZ);
@@ -642,23 +665,25 @@ window.addEventListener('keydown', e => {
     case 'e': setCalm(!calm); break;   // emergency
     case 't': applyTheme(CFG.theme === 'dark' ? 'light' : 'dark'); break;
     case '0': if (walking()) startWalk(); else resetOrbit(); break;
-    case 'v':   // walk → overview → portal → each pair of screens, the interactive screen straight on → plan
-      view.i = (view.i + 1) % VIEWS.length;
-      resetOrbit();
-      if (!walking()) releaseLock();
-      // the solid interior shows from inside (walking, overview, portal); the straight-on views and the
-      // plan look from outside it, so they keep the open look
-      solids.group.visible = leds.group.visible = !!(VIEWS[view.i].walk || VIEWS[view.i].overview || VIEWS[view.i].portal);
-      scene.background = solids.group.visible ? hall : null;   // inside: the halls beyond the open ends; outside: the page
-      edges.visible = !solids.group.visible;
-      zones.visible = !!VIEWS[view.i].plan;
-      if (!calm) document.getElementById('viewLabel').textContent = VIEWS[view.i].name;
-      break;
+    case 'v': if (!xr.on) setView((view.i + 1) % VIEWS.length); break;   // walk → overview → portal → each pair of screens, the interactive screen straight on → plan
   }
 });
+function setView(i) {
+  view.i = i;
+  resetOrbit();
+  if (!walking()) releaseLock();
+  // the solid interior shows from inside (walking, overview, portal); the straight-on views and the
+  // plan look from outside it, so they keep the open look
+  solids.group.visible = leds.group.visible = !!(VIEWS[view.i].walk || VIEWS[view.i].overview || VIEWS[view.i].portal);
+  scene.background = solids.group.visible ? hall : null;   // inside: the halls beyond the open ends; outside: the page
+  edges.visible = !solids.group.visible;
+  zones.visible = !!VIEWS[view.i].plan;
+  if (!calm) document.getElementById('viewLabel').textContent = VIEWS[view.i].name;
+}
 const wallAlpha = new THREE.Vector4();
 function updateView(dt) {
-  updateCamera(dt);
+  if (!xr.on) updateCamera(dt);
+  else { ROOM.refDist = VIEWS[0].refDist; ROOM.farDepth = VIEWS[0].farDepth; }   // the headset moves the camera (walk view)
   const u = pointsMat.uniforms;
   u.uRefDist.value = ROOM.refDist;
   u.uFog.value.set(ROOM.refDist, ROOM.farDepth + 3);   // the far end of the room a little dimmer
@@ -668,6 +693,7 @@ function updateView(dt) {
 }
 
 function resize() {
+  if (xr.on) return;   // the headset sets its own size
   fitCamera(innerWidth / innerHeight);
   updateView(Infinity);
   renderer.setSize(innerWidth, innerHeight, false);
@@ -691,11 +717,12 @@ function updateHint() {
 
 // ─── Main loop ──────────────────────────────────────────────────────────────
 let last = performance.now(), time = 0;
-function frame(now) {
+function frame() {
+  const now = performance.now();   // (not the loop's own time: a headset's clock may start elsewhere)
   const dt = Math.min(1 / 30, (now - last) / 1000);
   last = now; time += dt;
   fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05;
-  if (walking()) updateWalk(dt);
+  if (xr.on) xr.update(dt); else if (walking()) updateWalk(dt);
   // the walking visitor's wind (body at chest height)
   vu.uWalker.value.set(player.pos.x, 1.3 * CFG.unitsPerMetre, player.pos.z, vu.uWalker.value.w);
   vu.uWalkerVel.value.copy(player.vel).multiplyScalar(walking() ? CFG.wind : 0);
@@ -708,23 +735,23 @@ function frame(now) {
   updateScreenLight();
   updateMemory(dt);
   vu.uTime.value = time; vu.uDt.value = dt;
+  renderer.xr.enabled = false;   // the simulation's passes use their own camera, not the headset's
   gpu.compute();
+  renderer.xr.enabled = true;
   pointsMat.uniforms.tPos.value = gpu.getCurrentRenderTarget(posVar).texture;
   pointsMat.uniforms.tVel.value = gpu.getCurrentRenderTarget(velVar).texture;
   renderer.clear();
   renderer.render(scene, camera);
-  if (walking()) {   // the hand: its own pass on top, so it never pokes into a wall
+  if (walking() && !xr.on) {   // the hand: its own pass on top, so it never pokes into a wall (VR: your own)
     const h = hands[0], pose = !h.active ? 'idle' : h.pinch > 0.5 ? 'press' : 'point';
     hand.update(dt, camera, pose, aim);
     renderer.clearDepth();
     renderer.render(hand.scene, camera);
   }
-  updateHint();
   updateCards(dt);
   updateSound(camera);
-  drawOverlay();
+  if (!xr.on) { updateHint(); drawOverlay(); }   // the page's overlay doesn't show in the headset
   updateStats(now);
-  requestAnimationFrame(frame);
 }
 applyTheme(CFG.theme);
-requestAnimationFrame(frame);
+renderer.setAnimationLoop(frame);   // the page's frames, or the headset's while in VR

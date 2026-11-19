@@ -17,7 +17,7 @@ Live tuning from the console: `dataWeb.uniforms.uFlow.value = 1`, `dataWeb.CFG`.
 
 ## Hard constraints
 
-- **Stack is fixed**: plain ES modules, `three@0.160.0` via the importmap in `index.html`, `GPUComputationRenderer`, Web Audio. No npm, no bundler, no framework, no backend, no WebGPU, no other engine.
+- **Stack is fixed**: plain ES modules, `three@0.160.0` via the importmap in `index.html`, `GPUComputationRenderer`, Web Audio, WebXR through three's own `renderer.xr`. No npm, no bundler, no framework, no backend, no WebGPU, no other engine.
 - **Never** replace the GPU simulation with DOM elements, CSS animations or CPU per-particle loops.
 - **Mouse must always work** without sound. Audio blocked or a GPU feature missing → short message in `#msg`, everything else keeps running.
 - **Don't remove existing features** (sound, collective memory, reveal, cards, echo) unless they're replaced by something that does the same job. Understand first. (Hand tracking and the controls panel were removed on request.)
@@ -33,6 +33,7 @@ css/style.css     all styles
 js/main.js        entry: renderer, scene, GPU sim setup, interaction, cards, overlay, UI, main loop
 js/room.js        room: curtained walls, screens + mirrors, portal, skylight roof, zebra crossings, surfacePoint, pick, views + camera, edges, free zones
 js/walk.js        first-person walking: keys, pointer lock, mouse look, collision areas
+js/xr.js          VR (WebXR, Quest Browser): headset camera, hand rays + pinch, teleport, card panel
 js/hand.js        procedural first-person hand, own scene, drawn in a second pass
 js/surfaces.js    procedural PBR textures (plaster, ceiling panels, polished concrete) + world-space box UVs
 js/materials.js   ALL material content + per-category DNA params — the only place data lives
@@ -106,6 +107,7 @@ Never claim a feature works without having done this. If something could not be 
 | V | view: walk, overview, portal, screens half 1, screens half 2, interactive screen, plan (free zones) |
 | touchpad 2 fingers | swipe: turn camera · pinch: zoom |
 | 0 | walking: back to the entrance · other views: reset camera |
+| VR: point + pinch | press / hold 1 s to reveal / open a card · pinch on the floor and let go: step there |
 
 ## Definition of done (per milestone)
 
