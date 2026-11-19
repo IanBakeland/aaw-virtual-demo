@@ -12,6 +12,27 @@ python3 -m http.server 8000
 
 Open http://localhost:8000. Add `?n=640` (≈410k) for more density or `?n=256` on slower machines (default 448 → ~200k particles).
 
+## VR (Quest 2, WebXR)
+
+The same page runs in the **Quest Browser**: an *ENTER VR* button appears wherever the browser supports VR
+(nothing on a normal desktop browser). In the headset your head is the camera and your hands are the hands
+(hand tracking: switch it on in the Quest settings; controllers work too, trigger = pinch).
+
+- **point + pinch** = press: the hand's pointing ray (the system's own, as in the Quest menus) goes through the same
+  `pick()` as the mouse, within arm's reach (`CFG.reach`). Hold the pinch 1 s on a corridor screen to reveal a
+  material (the ray brightens as it fills up); pinch on the interactive screen or the portal opens the card, shown
+  as a panel in front of you.
+- **pinch on the floor, let go** = step there (a ring shows where; `CFG.teleportReach`, 8 m). You can also just walk
+  in your play area.
+- Clicking *ENTER VR* also turns the sound on. Keys (E, T, R, …) still work from a keyboard on the page, not from
+  the headset.
+- **Performance:** in the Quest Browser (or with `?vr` on a laptop) a lighter profile loads (`CFG.vr`, config.js):
+  `n=160` (≈26k particles), no area lights from the screens, 2 ceiling lights, an LED light every 10 m, curtains
+  without sheen, MSAA on. Tune with `?n=…` and `CFG.xrScale` (render resolution). Check fps on the device:
+  `dataWeb.fps` in the remote console (`chrome://inspect` on a laptop with the Quest on USB).
+- **Getting it into the headset:** WebXR needs `https` or `localhost`. With the Quest on USB (developer mode),
+  `adb reverse tcp:8000 tcp:8000` and open `http://localhost:8000` in the Quest Browser.
+
 ## Layout
 
 ```
@@ -21,6 +42,7 @@ js/main.js        entry: scene, GPU simulation, cards, overlay, UI, main loop
 js/materials.js   material data: replace the placeholder content here
 js/room.js        the room: black corridor, exit, screens + mirrors, portal, interactive screen, views/camera, raycast, free zones
 js/walk.js        first-person walking: keys, pointer lock, mouse look, collision
+js/xr.js          VR (WebXR): headset camera, hand rays + pinch, teleport, card panel, VR button
 js/hand.js        the visitor's procedural hand (own render pass)
 js/surfaces.js    procedural PBR textures: black plaster, ceiling panels, polished concrete
 js/reveal.js      material reveal on the corridor screens: slots for several visitors, transition, overlap
@@ -162,12 +184,17 @@ How it fits in:
 | V | view: walk → overview → portal → screens half 1 → screens half 2 → interactive screen → plan (free zones in green) |
 | touchpad 2 fingers | other views: swipe to turn the camera around the view · pinch: zoom |
 | 0 | walking: back to the entrance · other views: reset the camera |
+| VR: point + pinch | press / hold 1 s to reveal / open a card, as with the mouse button |
+| VR: pinch on the floor, let go | step there |
 
-Hand tracking (MediaPipe camera input) and the on-screen controls panel were removed on this branch: the mouse
-is the hand, the controls are in the hint at the bottom and in this README.
+Camera hand tracking (MediaPipe) and the on-screen controls panel were removed on this branch: the mouse
+is the hand (in VR your own hands, see above), the controls are in the hint at the bottom and in this README.
 
 ## Known limitations
 
+- VR was tested with a simulated WebXR session in a desktop browser (camera, rays, pinch, reveal, teleport, card,
+  leaving VR), not yet on a Quest: fps in the headset, the look of the lighter profile and real hand tracking
+  are unmeasured. The material names over a revealed screen and the hold ring (page overlay) don't show in VR.
 - Pointer lock only starts on a real click (browsers refuse it otherwise), and Chrome refuses it for about a
   second after Esc; a refused lock falls back to clicks-as-presses briefly, twice refused it stays that way
   (right-drag to look).

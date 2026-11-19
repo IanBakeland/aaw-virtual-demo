@@ -101,20 +101,24 @@ const BLOCKERS = [
 ];
 export function pick(x, y, lift, out) {
   ray.setFromCamera(ndc.set(x, y), camera);
+  return pickRay(ray.ray, lift, out);
+}
+// the same for any ray in the world (a hand's pointing ray in VR, xr.js)
+export function pickRay(r, lift, out) {
   let best = Infinity, bs = null;
   for (const s of Object.values(SURF)) {
     if (VIEWS[view.i].surf && s !== VIEWS[view.i].surf) continue;   // straight-on view: only that wall
     if (s.intersect) {                                              // the portal: curved
-      const t = s.intersect(ray.ray, hit, hitN);
+      const t = s.intersect(r, hit, hitN);
       if (t < best) { best = t; bs = s; out.copy(hit); arcN.copy(hitN); }
       continue;
     }
-    if (!ray.ray.intersectPlane(s.plane, hit) || hit.y < 0 || !s.contains(hit)) continue;
-    const t = hit.distanceTo(ray.ray.origin);
+    if (!r.intersectPlane(s.plane, hit) || hit.y < 0 || !s.contains(hit)) continue;
+    const t = hit.distanceTo(r.origin);
     if (t < best) { best = t; bs = s; out.copy(hit); }
   }
   if (VIEWS[view.i].walk) for (const b of BLOCKERS)
-    if (ray.ray.intersectPlane(b.plane, hit) && b.contains(hit) && hit.distanceTo(ray.ray.origin) < best) return null;
+    if (r.intersectPlane(b.plane, hit) && b.contains(hit) && hit.distanceTo(r.origin) < best) return null;
   return bs && out.addScaledVector(bs.intersect ? arcN : bs.n, lift);
 }
 
@@ -238,7 +242,8 @@ export function roomSolids(anisotropy = 8) {
     portal: new THREE.MeshStandardMaterial({ color: 0x3d4140, roughness: 0.55, metalness: 0.3, ...behind(0.5, 1) }),
     curtain: new THREE.MeshStandardMaterial({ color: 0x0e0e11, roughness: 0.3, transparent: true, opacity: 0.9 }),
     // black theatre velvet: matte, with a soft sheen on the folds
-    drape: new THREE.MeshPhysicalMaterial({ color: 0x0b0b0d, roughness: 0.92, sheen: 1, sheenRoughness: 0.5, sheenColor: 0x4a4a52 }),
+    drape: CFG.vr ? new THREE.MeshStandardMaterial({ color: 0x0b0b0d, roughness: 0.92 })   // headset: no sheen (it covers every wall)
+      : new THREE.MeshPhysicalMaterial({ color: 0x0b0b0d, roughness: 0.92, sheen: 1, sheenRoughness: 0.5, sheenColor: 0x4a4a52 }),
     steel: new THREE.MeshStandardMaterial({ color: 0xe4e2dc, roughness: 0.5, metalness: 0.2 }),   // white painted steel
     // daylight through the vault, or the black cloth over it when it is covered for the event
     skylight: new THREE.MeshBasicMaterial({ color: CFG.skylightCovered ? 0x141416 : 0xeef2f4, side: THREE.DoubleSide }),

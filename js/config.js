@@ -1,7 +1,10 @@
 // ─── Tuning ─────────────────────────────────────────────────────────────────
 const params = new URLSearchParams(location.search);
+// a standalone headset (Quest Browser, or ?vr to try it on a laptop): fewer particles and lights (VR ? … below)
+const VR = params.has('vr') || /OculusBrowser/.test(navigator.userAgent);
 export const CFG = {
-  size: +params.get('n') || 448,   // particles = size² ≈ 200k (?n=640 ≈ 410k, ?n=256 for slower machines)
+  vr: VR,
+  size: +params.get('n') || (VR ? 160 : 448),   // particles = size² ≈ 200k (?n=640 ≈ 410k, ?n=256 for slower machines; VR ≈ 26k)
   seed: 7,
   // room: the black corridor (see room.js), in metres
   gap: 4,               // distance between the walls
@@ -34,9 +37,9 @@ export const CFG = {
   ledZone: 7,           // metres either side of a chosen material whose dashes take its colour
   ledCore: 2.2,         // brightness of a dash itself: bright enough to burn toward white, as a real LED does
   ledPool: 0.75, ledPoolW: 1.2,   // the pool of light on the floor around each dash: strength, width (m)
-  ledLightEvery: 2.5, ledLight: 3, ledLightRange: 4,   // real light from the dashes along the whole corridor: every so many m, intensity, range (m)
+  ledLightEvery: VR ? 10 : 2.5, ledLight: VR ? 5 : 3, ledLightRange: VR ? 7 : 4,   // real light from the dashes along the whole corridor: every so many m, intensity, range (m)
   // light thrown into the corridor by the screens and the portal, and bounced back off the floor
-  screenLight: 4,       // each screen: an area light the size of the screen, in the colour it shows
+  screenLight: VR ? 0 : 4,   // each screen: an area light the size of the screen, in the colour it shows (0: none, VR)
   portalLight: 5, portalRange: 6,   // the portal: a light inside the arch (range in m)
   bounce: 0.9,          // light bouncing off the lit floor: lifts the curtains and the ceiling a little
   // material reveal on the corridor screens (reveal.js)
@@ -55,13 +58,16 @@ export const CFG = {
   bodyRadius: 0.35,     // how close you can get to a wall
   reach: 3.2,           // how far your hand reaches: further away the walls can be seen, not touched
   lookSpeed: 0.0022,    // radians per pixel of mouse movement
+  // VR (xr.js): the headset's render resolution (1 = the browser's default; lower = faster, blurrier),
+  // how far a pinch on the floor can take you (m)
+  xrScale: 1, teleportReach: 8,
   wind: 1.1, windReach: 3,      // walking past moves the particles like a breeze: strength, reach (metres)
   // the room's surfaces and light (surfaces.js, room.js)
   wallTile: 2.4, floorTile: 3.1,   // metres per texture tile (detail); the colour variation repeats ~4× wider
   beamEvery: 6,         // metres between the beams under the corridor ceiling
-  ambient: 0.22,        // soft fill light: low, the corridor is dark (the screens, the portal and the LED dashes light it); ×3 in an emergency
+  ambient: VR ? 0.4 : 0.22,        // soft fill light: low, the corridor is dark (the screens, the portal and the LED dashes light it); ×3 in an emergency
   lightEvery: 3,        // metres between the recessed ceiling lights (one row down the middle)
-  ceilingLights: 6, ceilingIntensity: 60, ceilingRange: 8,   // the lit ones: those around where you look (range in metres)
+  ceilingLights: VR ? 2 : 6, ceilingIntensity: 60, ceilingRange: 8,   // the lit ones: those around where you look (range in metres)
   ceilingCone: 1.05,    // half-angle of their soft cone (radians)
   maxPixelRatio: 1.5,   // render resolution cap on high-DPI screens: the lit room is fill-heavy (2× ≈ 15% slower)
   exposure: 1.25,       // tone mapping (ACES) of the room's materials; the particles keep their own colours

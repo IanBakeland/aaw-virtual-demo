@@ -1,0 +1,177 @@
+import * as THREE from 'three';
+import { CFG } from './config.js';
+import { camera, pickRay } from './room.js';
+import { walkable } from './walk.js';
+import { hands, player } from './state.js';
+
+// ─── VR (WebXR, e.g. Quest 2 in the Quest Browser) ──────────────────────────
+// Your head is the camera, your hands are the hands: each hand's pointing ray (the system's own, the same
+// as in the Quest menus) goes through the same pick() as the mouse, and a pinch is a press. Pinch while
+// pointing at the floor and let go to step there (the corridor is longer than any play area).
+// The headset reports metres; the world is in CFG.unitsPerMetre. The eyes' positions are scaled instead of
+// the camera (a scaled camera would put lights, fog and point sizes in the wrong units), the hands sit in a
+// rig scaled by k (they're only meshes and rays).
+const k = CFG.unitsPerMetre;
+
+export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
+  renderer.xr.enabled = true;
+  renderer.xr.cameraAutoUpdate = false;   // placed by update(), once per frame
+  renderer.xr.setFramebufferScaleFactor(CFG.xrScale);
+  const rig = new THREE.Group();          // where the play area's floor origin stands in the corridor
+  rig.scale.setScalar(k);
+  scene.add(rig);
+
+  const line = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]);
+  const inputs = [0, 1].map(i => {
+    const ray = renderer.xr.getController(i), hand = renderer.xr.getHand(i);
+    const beam = new THREE.Line(line, new THREE.LineBasicMaterial({ color: 0xece6d3, transparent: true, depthWrite: false }));
+    ray.add(beam);
+    rig.add(ray, hand);
+    const x = { ray, hand, beam, down: false, was: false, step: false };
+    ray.addEventListener('selectstart', () => { x.down = true; });   // pinch (or trigger on a controller)
+    ray.addEventListener('selectend', () => { x.down = false; });
+    return x;
+  });
+  // where a pinch on the floor will take you
+  const spot = new THREE.Mesh(new THREE.RingGeometry(0.22 * k, 0.28 * k, 40).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0xece6d3, transparent: true, opacity: 0.7, depthWrite: false }));
+  spot.visible = false;
+  scene.add(spot);
+
+  // The card of an opened material, as a panel in front of you (the page's cards don't show in VR)
+  const cards = [0, 1].map(() => {
+    const cv = Object.assign(document.createElement('canvas'), { width: 512, height: 640 });
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.36 * k, 0.45 * k),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, fog: false, toneMapped: false }));
+    m.visible = false; m.renderOrder = 3;
+    scene.add(m);
+    return { cv, tex, m, fresh: true };
+  });
+
+  // The button: only where VR exists (a desktop browser gets nothing). Its click also starts the sound,
+  // which needs a click on the page.
+  navigator.xr?.isSessionSupported('immersive-vr').then(async ok => {
+    if (!ok) return;
+    const [{ VRButton }, { XRHandModelFactory }] = await Promise.all([
+      import('three/addons/webxr/VRButton.js'), import('three/addons/webxr/XRHandModelFactory.js')]);
+    const models = new XRHandModelFactory();
+    for (const x of inputs) x.hand.add(models.createHandModel(x.hand, 'spheres'));   // your hand's joints
+    const b = VRButton.createButton(renderer);
+    b.addEventListener('click', () => { if (!renderer.xr.isPresenting) onEnter(); });
+    document.body.appendChild(b);
+  }).catch(() => {});
+
+  renderer.xr.addEventListener('sessionstart', () => {
+    rig.position.set(player.pos.x, 0, player.pos.z);   // step in where you were, looking the same way
+    rig.rotation.y = player.yaw;
+    onStart();
+  });
+  renderer.xr.addEventListener('sessionend', () => {
+    // back on the page: walk on from where you stood, looking where you looked, at eye height
+    player.yaw = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y;
+    player.pitch = 0; player.pos.y = CFG.eyeHeight * k; player.vel.set(0, 0, 0);
+    spot.visible = false;
+    cards.forEach(c => { c.m.visible = false; });
+    onEnd();
+  });
+
+  const rigM = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), prev = new THREE.Vector3();
+  const r = new THREE.Ray(), hit = new THREE.Vector3(), floor = new THREE.Vector3(), d = new THREE.Vector3();
+  const aims = inputs.map(() => [null, false]);
+  return {
+    get on() { return renderer.xr.isPresenting; },
+    // the head this frame → the camera (both eyes), and the visitor's position (the wind, the portal)
+    update(dt) {
+      rig.updateMatrixWorld(true);
+      rigM.compose(rig.position, rig.quaternion, one);
+      const cam = renderer.xr.getCamera();
+      for (const c of [cam, ...cam.cameras]) {
+        const e = c.matrix.elements;
+        e[12] *= k; e[13] *= k; e[14] *= k;
+        c.matrix.premultiply(rigM);
+      }
+      renderer.xr.updateCamera(camera);
+      prev.copy(player.pos);
+      player.pos.copy(camera.position);
+      player.vel.subVectors(player.pos, prev).divideScalar(Math.max(dt, 1e-3)).clampLength(0, CFG.runSpeed * k);
+    },
+    // per hand: [the point on a screen it's on (null: none), pressing]
+    aim() {
+      let show = false;
+      inputs.forEach((x, i) => {
+        const a = aims[i];
+        a[0] = null; a[1] = x.down;
+        let len = 0.4 * k, onFloor = false;
+        if (x.ray.visible) {
+          r.origin.setFromMatrixPosition(x.ray.matrixWorld);
+          r.direction.set(0, 0, -1).transformDirection(x.ray.matrixWorld);
+          if (pickRay(r, CFG.hoverLift, hit) && r.origin.distanceTo(hit) < CFG.reach * k) {
+            a[0] = hit.clone(); len = r.origin.distanceTo(hit);
+          } else if (r.direction.y < -0.05) {   // the floor
+            const t = -r.origin.y / r.direction.y;
+            floor.copy(r.origin).addScaledVector(r.direction, t);
+            if (t < CFG.teleportReach * k && walkable(floor.x, floor.z)) { onFloor = true; len = t; }
+          }
+        }
+        if (x.down && !x.was) x.step = onFloor;   // a pinch that starts on the floor is a step
+        if (x.step && x.down && onFloor) { show = true; spot.position.copy(floor).setY(0.01 * k); }
+        if (x.step && !x.down && x.was && onFloor) {   // let go: there
+          d.subVectors(floor, camera.position).setY(0);
+          rig.position.add(d); player.pos.add(d);
+        }
+        x.was = x.down;
+        // the beam: as far as what it points at; brighter while pressing, filling up while holding to reveal
+        x.beam.scale.z = len / k;
+        x.beam.material.opacity = x.down ? 0.45 + 0.55 * Math.min(1, (hands[i].holdT ?? 0) / CFG.revealDwell) : 0.22;
+      });
+      spot.visible = show;
+      return aims;
+    },
+    // c: null hides it; otherwise { image, cat, color, name, desc, partner, opens }
+    card(i, c) {
+      const { cv, tex, m } = cards[i];
+      m.visible = !!c;
+      if (!c) return;
+      cards[i].fresh = true;
+      const g = cv.getContext('2d'), W = cv.width, H = cv.height, P = 28;
+      const draw = img => {
+        g.clearRect(0, 0, W, H);
+        g.fillStyle = 'rgba(255,255,255,.92)';
+        g.beginPath(); g.roundRect(0, 0, W, H, 20); g.fill();
+        g.save(); g.beginPath(); g.roundRect(0, 0, W, 300, [20, 20, 0, 0]); g.clip();
+        if (img) g.drawImage(img, 0, 0, W, 300);
+        g.restore();
+        g.fillStyle = c.color; g.font = '600 18px ui-sans-serif, Helvetica, Arial, sans-serif';
+        g.fillText(c.cat.toUpperCase(), P, 340);
+        g.fillStyle = '#23232b'; g.font = '600 32px ui-sans-serif, Helvetica, Arial, sans-serif';
+        g.fillText(c.name, P, 382);
+        g.fillStyle = '#4d433c'; g.font = '22px ui-sans-serif, Helvetica, Arial, sans-serif';
+        let y = 422, ln = '';
+        for (const w of c.desc.split(' ')) {   // wrap
+          if (g.measureText(ln + w).width > W - 2 * P && ln) { g.fillText(ln, P, y); y += 30; ln = ''; }
+          ln += w + ' ';
+        }
+        g.fillText(ln, P, y);
+        g.fillStyle = '#8a7f77'; g.font = '19px ui-sans-serif, Helvetica, Arial, sans-serif';
+        g.fillText(c.partner, P, H - P);
+        g.textAlign = 'right'; g.fillText(c.opens, W - P, H - P); g.textAlign = 'start';
+        tex.needsUpdate = true;
+      };
+      draw(null);
+      const img = new Image();
+      img.onload = () => draw(img);
+      img.src = c.image;
+    },
+    // keep a card a little in front of you, toward the material it belongs to
+    placeCard(i, at) {
+      const c = cards[i];
+      d.subVectors(at, camera.position);
+      const dist = Math.min(0.7 * k, d.length() * 0.6);
+      hit.copy(camera.position).addScaledVector(d.normalize(), dist).setY(camera.position.y - 0.1 * k);
+      if (c.fresh) { c.m.position.copy(hit); c.fresh = false; } else c.m.position.lerp(hit, 0.15);
+      c.m.lookAt(camera.position);
+    },
+  };
+}
