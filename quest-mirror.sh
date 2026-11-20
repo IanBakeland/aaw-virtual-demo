@@ -34,8 +34,14 @@ elif ! "$ADB" -d get-state >/dev/null 2>&1; then
   exit 1
 fi
 # screenrecord stops after 3 minutes, so it restarts itself; close the window or Ctrl-C to stop.
+# A headset nobody wears sleeps and sends no picture: then it waits until someone puts it on.
+awake() { "$ADB" $S shell dumpsys power 2>/dev/null | grep -q 'mWakefulness=Awake'; }
 trap 'exit 0' INT
 while :; do
+  if ! awake; then
+    echo "Waiting for the headset to wake up (put it on)..."
+    until awake; do sleep 2; done
+  fi
   t0=$(date +%s)
   "$ADB" $S exec-out screenrecord --output-format=h264 --bit-rate 8M - |
     ffplay -loglevel error -window_title "Quest" -fflags nobuffer -flags low_delay -framedrop -autoexit \
@@ -43,5 +49,6 @@ while :; do
       -vf "crop=$CROP" -x 1280 -y 720 -
   # (the raw stream carries no timestamps: without -framerate/-sync ext ffplay plays it at 25 fps, so the
   # delay keeps growing; now each frame is shown as soon as it arrives)
-  [ $(( $(date +%s) - t0 )) -lt 170 ] && exit 0   # closed before the 3 minutes were up: done
+  # closed before the 3 minutes were up while the headset is awake: done (it fell asleep: wait for it again)
+  [ $(( $(date +%s) - t0 )) -lt 170 ] && awake && exit 0
 done
