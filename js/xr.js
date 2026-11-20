@@ -59,7 +59,8 @@ export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
     const [{ VRButton }, { XRHandModelFactory }] = await Promise.all([
       import('three/addons/webxr/VRButton.js'), import('three/addons/webxr/XRHandModelFactory.js')]);
     const models = new XRHandModelFactory();
-    for (const x of inputs) x.hand.add(models.createHandModel(x.hand, 'spheres'));   // your hand's joints
+    // your own hand: a skinned hand model (the WebXR generic hand, from the CDN) that follows your joints
+    for (const x of inputs) x.hand.add(x.model = models.createHandModel(x.hand, 'mesh'));
     const b = VRButton.createButton(renderer);
     b.addEventListener('click', () => { if (!renderer.xr.isPresenting) onEnter(); });
     document.body.appendChild(b);
@@ -86,6 +87,7 @@ export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
     onEnd();
   });
 
+  const skin = new THREE.MeshStandardMaterial({ color: CFG.xrHand, roughness: 0.65, emissive: CFG.xrHand, emissiveIntensity: CFG.xrHandGlow });
   const rigM = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), prev = new THREE.Vector3();
   const r = new THREE.Ray(), hit = new THREE.Vector3(), floor = new THREE.Vector3(), d = new THREE.Vector3();
   const aims = inputs.map(() => [null, false]);
@@ -93,6 +95,11 @@ export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
     get on() { return renderer.xr.isPresenting; },
     // the head this frame → the camera (both eyes), and the visitor's position (the wind, the portal)
     update(dt) {
+      // the hand model loads on first sight of a hand: give it the skin colour (a touch self-lit, the corridor is dark)
+      for (const x of inputs) if (x.model && !x.skinned) {
+        const m = x.model.getObjectByProperty('type', 'SkinnedMesh');
+        if (m) { m.material = skin; x.skinned = true; }
+      }
       rig.updateMatrixWorld(true);
       rigM.compose(rig.position, rig.quaternion, one);
       const cam = renderer.xr.getCamera();

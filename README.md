@@ -16,7 +16,8 @@ Open http://localhost:8000. Add `?n=640` (≈410k) for more density or `?n=256` 
 
 The same page runs in the **Quest Browser**: an *ENTER VR* button appears wherever the browser supports VR
 (nothing on a normal desktop browser). In the headset your head is the camera and your hands are the hands
-(hand tracking: switch it on in the Quest settings; controllers work too, trigger = pinch).
+(hand tracking: switch it on in the Quest settings; controllers work too, trigger = pinch). Your hands show as
+a hand model that follows your fingers (the WebXR generic hand, skin colour `CFG.xrHand`).
 
 - **point + pinch** = press: the hand's pointing ray (the system's own, as in the Quest menus) goes through the same
   `pick()` as the mouse, within arm's reach (`CFG.reach`). Hold the pinch 1 s on a corridor screen to reveal a
