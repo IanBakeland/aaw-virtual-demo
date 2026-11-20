@@ -63,6 +63,13 @@ export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
     const b = VRButton.createButton(renderer);
     b.addEventListener('click', () => { if (!renderer.xr.isPresenting) onEnter(); });
     document.body.appendChild(b);
+    // Opened as the Quest app (manifest.webmanifest, display standalone): straight into VR. Tapping the app's
+    // icon counts as the click a session needs; if it's refused anyway, the button is there.
+    if (matchMedia('(display-mode: standalone)').matches || new URLSearchParams(location.search).has('app')) {
+      onEnter();
+      navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking', 'layers'] })
+        .then(s => renderer.xr.setSession(s)).catch(() => {});
+    }
   }).catch(() => {});
 
   renderer.xr.addEventListener('sessionstart', () => {

@@ -756,3 +756,5 @@ function frame() {
 }
 applyTheme(CFG.theme);
 renderer.setAnimationLoop(frame);   // the page's frames, or the headset's while in VR
+// Offline (sw.js): only on the published https site, so local development never serves stale files
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
