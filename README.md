@@ -30,6 +30,12 @@ The same page runs in the **Quest Browser**: an *ENTER VR* button appears wherev
   `n=160` (≈26k particles), no area lights from the screens, 2 ceiling lights, an LED light every 10 m, curtains
   without sheen, MSAA on. Tune with `?n=…` and `CFG.xrScale` (render resolution). Check fps on the device:
   `dataWeb.fps` in the remote console (`chrome://inspect` on a laptop with the Quest on USB).
+- **As a Quest app** (`quest-app/`, Meta's Bubblewrap): "Data Web" in the headset's library under *Unknown
+  Sources*. It opens https://ianbakeland.com/data-web-aaw-vr/ and goes straight into VR (if the headset refuses,
+  the ENTER VR button is there). `sw.js` keeps every file in the headset after the first launch, so it then runs
+  offline; a new version published there shows from the second launch on. Build: `quest-app/build.sh`; install:
+  `adb install -r quest-app/app-release-signed.apk`. Rebuild only for a new name, icon or version. The signing key
+  (`quest-app/android.keystore` + `keystore.env`) is local only: back it up, updates need the same key.
 - **Seeing what the wearer sees, on the Mac:** `./quest-mirror.sh` (Quest on USB) opens a live window of one eye
   with scrcpy (`brew install scrcpy`, ~0.1 s delay); without scrcpy it falls back to adb screenrecord + ffplay.
   It says so when adb doesn't see the Quest (cable, or the headset asleep).
@@ -47,6 +53,8 @@ js/room.js        the room: black corridor, exit, screens + mirrors, portal, int
 js/walk.js        first-person walking: keys, pointer lock, mouse look, collision
 js/xr.js          VR (WebXR): headset camera, hand rays + pinch, teleport, cards on the screen / portal, VR button
 quest-mirror.sh   live view of the Quest wearer's eye on this Mac (scrcpy, or adb + ffplay)
+manifest.webmanifest, sw.js, icons/   the installable app: name + icon, offline cache
+quest-app/        builds the Quest app (APK) with Bubblewrap: build.sh, twa-manifest.json
 js/hand.js        the visitor's procedural hand (own render pass)
 js/surfaces.js    procedural PBR textures: black plaster, ceiling panels, polished concrete
 js/reveal.js      material reveal on the corridor screens: slots for several visitors, transition, overlap

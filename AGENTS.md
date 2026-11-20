@@ -35,6 +35,8 @@ js/room.js        room: curtained walls, screens + mirrors, portal, skylight roo
 js/walk.js        first-person walking: keys, pointer lock, mouse look, collision areas
 js/xr.js          VR (WebXR, Quest Browser): headset camera, hand rays + pinch, teleport, cards on the screen / portal
 quest-mirror.sh   live view of the Quest wearer's eye on the Mac (scrcpy, or adb + ffplay)
+manifest.webmanifest, sw.js, icons/   the installable Quest app: name + icon, offline cache (https only)
+quest-app/        Quest app (APK) via Meta's Bubblewrap: build.sh, twa-manifest.json; keystore stays local
 js/hand.js        procedural first-person hand, own scene, drawn in a second pass
 js/surfaces.js    procedural PBR textures (plaster, ceiling panels, polished concrete) + world-space box UVs
 js/materials.js   ALL material content + per-category DNA params — the only place data lives
