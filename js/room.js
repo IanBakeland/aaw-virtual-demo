@@ -5,8 +5,8 @@ import { plaster, panels, concrete, boxWorldUV } from './surfaces.js';
 
 // ─── The room: a black corridor between a portal and an interactive screen ──
 // The architect dresses the corridor all in black: nothing is projected on it. The material web lives on
-// screens: one pair facing each other in each half of the corridor (mirrors either side of every screen),
-// the LED portal across one open end and the interactive screen across the other, 46 m apart. In the
+// 4 screens on Wall 2 (the exit wall), two in each half, each with a mirror opposite it on Wall 1, on the
+// LED portal across one open end and on the interactive screen across the other, 46 m apart. In the
 // middle the entrance (Wall 1) and the emergency exit opposite it (Wall 2, behind a strip curtain) stay
 // free, and so do both corridor ends.
 // Each flat surface: origin o, in-surface axes u (along) and v (up / across), normal n into the room,
@@ -21,11 +21,12 @@ export const ROOM = {
   zEnd: (CFG.wallL / 2 + CFG.endGap) * k,               // z of the interactive screen (+) and the portal (−)
   refDist: 1, farDepth: 1,                               // set by fitCamera
 };
-// The screens: centred in what is left of each half between the free zones
+// The screens: two in each half of Wall 2, evenly spread over what is left between the free zones (never in
+// front of the emergency exit); the same z either side of the middle, so the shaders need two |z| only
 const zIn = (Math.max(CFG.entranceW, CFG.exitW) / 2 + CFG.freeMid) * k, zOut = ROOM.front - CFG.freeEnd * k;
 ROOM.screen = { w: CFG.screenW * k, h: CFG.screenH * k, y: CFG.screenY * k };
-ROOM.stations = [-1, 1].map(s => {
-  const z = s * (zIn + zOut) / 2;
+ROOM.stations = [[-1, 0.75], [-1, 0.25], [1, 0.25], [1, 0.75]].map(([s, q]) => {   // half, how far along it
+  const z = s * (zIn + (zOut - zIn) * q);
   return { z, a0: z + ROOM.front - ROOM.screen.w / 2, a1: z + ROOM.front + ROOM.screen.w / 2,
     b0: ROOM.screen.y, b1: ROOM.screen.y + ROOM.screen.h };
 });
@@ -45,9 +46,9 @@ export function archPoint(s, z, out = new THREE.Vector3(), r = ROOM.arch.R) {
 // contains(p): whether a point on the surface's plane is actually on a screen (for picking)
 const surface = (o, u, v, n, contains) => ({ o, u, v, n, contains, plane: new THREE.Plane().setFromNormalAndCoplanarPoint(n, o) });
 const back = -ROOM.front, along = new THREE.Vector3(0, 0, 1), up = new THREE.Vector3(0, 1, 0), across = new THREE.Vector3(1, 0, 0);
-const onScreen = p => Math.abs(Math.abs(p.z) - ROOM.stations[1].z) <= ROOM.screen.w / 2 && p.y >= ROOM.screen.y && p.y <= ROOM.screen.y + ROOM.screen.h;
+const onScreen = p => ROOM.stations.some(st => Math.abs(p.z - st.z) <= ROOM.screen.w / 2) && p.y >= ROOM.screen.y && p.y <= ROOM.screen.y + ROOM.screen.h;
 export const SURF = {
-  wall1: surface(new THREE.Vector3(-ROOM.halfW, 0, back), along, up, new THREE.Vector3(1, 0, 0), onScreen),
+  wall1: surface(new THREE.Vector3(-ROOM.halfW, 0, back), along, up, new THREE.Vector3(1, 0, 0), () => false),   // only mirrors: nothing to touch
   wall2: surface(new THREE.Vector3(ROOM.halfW, 0, back), along, up, new THREE.Vector3(-1, 0, 0), onScreen),
   // the portal: reacts to people walking through it (main.js) and, like the interactive screen, to the hand
   arch: { o: new THREE.Vector3(0, 0, ROOM.arch.z), n: new THREE.Vector3(0, 0, 1),
@@ -123,15 +124,14 @@ export function pickRay(r, lift, out) {
 }
 
 // Views: walking through the space in first person (the default), the overview, the portal as you
-// walk up to it, each pair of screens straight on (with its mirrors), the interactive screen, the plan
-const span = ROOM.screen.w + 2 * (CFG.mirrorGap + CFG.mirrorW) * k + 2 * k;   // a station with some wall either side
-const stationView = (name, surf, st) => ({ name, surf, up, at: [st.z + ROOM.front - span / 2, 0], size: [span, ROOM.H] });
+// walk up to it, each half's two screens straight on, the interactive screen, the plan
+const halfView = (name, [s0, s1]) => ({ name, surf: SURF.wall2, up, at: [s0.a0 - k, 0], size: [s1.a1 - s0.a0 + 2 * k, ROOM.H] });
 export const VIEWS = [
   { name: '', surf: null, up, walk: true },
   { name: 'Overview', surf: null, up, overview: true },
   { name: 'Portal', surf: null, up, portal: true },
-  stationView('Screens · half 1', SURF.wall1, ROOM.stations[0]),
-  stationView('Screens · half 2', SURF.wall2, ROOM.stations[1]),
+  halfView('Screens · half 1', ROOM.stations.slice(0, 2)),
+  halfView('Screens · half 2', ROOM.stations.slice(2)),
   { name: 'Interactive screen', surf: SURF.endNear, up, at: [0, 0], size: [ROOM.endW, ROOM.endH] },
   { name: 'Plan', surf: null, up: new THREE.Vector3(1, 0, 0), plan: true },
 ].map(v => ({ ...v, pos: new THREE.Vector3(), target: new THREE.Vector3(), refDist: 1, farDepth: 1 }));
@@ -214,8 +214,8 @@ export function updateCamera(dt) {
 // into the exhibition halls), shallow beams under the corridor ceiling, and floors. Simple boxes (the
 // space is rectilinear) with physically based materials from surfaces.js: matte black plaster on the
 // walls, dark panels on the ceiling, polished concrete on the floor. UVs are in metres, so every texture
-// keeps its real size. The mirrors mark where their reflections may be drawn: stencil 2 on Wall 1, 3 on
-// Wall 2 (main.js draws them there).
+// keeps its real size. The mirrors mark where their reflections may be drawn: stencil 2 (on Wall 1; main.js
+// and leds.js draw them there).
 // As on site (photo, 2026-11): the corridor's white industrial walls are hung with black velvet curtains,
 // the floor is plain matte concrete with saw-cut joints and a zebra crossing down its whole length, and the roof is
 // a translucent barrel-vault skylight between flat side ceilings, with white steel beams and tube lights.
@@ -310,17 +310,15 @@ export function roomSolids(anisotropy = 8) {
   sign.position.set(w - 0.02 * k, doorH + 0.25 * k, 0);
   group.add(sign);
 
-  // The screens: per station a pair facing each other, each with a mirror either side, all at the
-  // screen's height. Seen at an angle the mirrors show the screen opposite, so 4 screens read as many more.
-  // (unlit: what a mirror shows is its reflection, drawn into it by main.js and leds.js, not a glare of the
-  // lights in the room)
-  const mirrorMats = [2, 3].map(ref => new THREE.MeshBasicMaterial({ color: 0x08080a,
-    ...behind(0.5, 1), stencilWrite: true, stencilRef: ref, stencilZPass: THREE.ReplaceStencilOp }));
-  const { w: sw, h: sh, y: sy } = ROOM.screen, mw = CFG.mirrorW * k, mg = CFG.mirrorGap * k;
+  // The screens: 4 on Wall 2, each with a mirror the same size opposite it on Wall 1, so walking between
+  // them you have the screen beside you and its reflection across. (The mirror is unlit: what it shows is its
+  // reflection, drawn into it by main.js and leds.js, not a glare of the lights in the room.)
+  const mirrorMat = new THREE.MeshBasicMaterial({ color: 0x08080a,
+    ...behind(0.5, 1), stencilWrite: true, stencilRef: 2, stencilZPass: THREE.ReplaceStencilOp });
+  const { w: sw, h: sh, y: sy } = ROOM.screen;
   for (const st of ROOM.stations) for (const side of [-1, 1]) {
     panel(side, st.z, sy - 0.05 * k, sw + 0.1 * k, sh + 0.1 * k, mats.frame);
-    panel(side, st.z, sy, sw, sh, mats.screen);
-    for (const s of [-1, 1]) panel(side, st.z + s * (sw / 2 + mg + mw / 2), sy, mw, sh, mirrorMats[side < 0 ? 0 : 1]);
+    panel(side, st.z, sy, sw, sh, side > 0 ? mats.screen : mirrorMat);
   }
 
   // The portal: an aluminium U-shaped frame lined with LED panels on the inside (black when off). The
@@ -396,11 +394,7 @@ export function roomEdges() {
   for (const [s, open] of [[SURF.wall1, ROOM.entW], [SURF.wall2, ROOM.exitW]]) {
     const e0 = (ROOM.W - open) / 2;
     wallRect(s, 0, e0); wallRect(s, ROOM.W - e0, ROOM.W);
-    for (const st of ROOM.stations) {
-      wallRect(s, st.a0, st.a1, st.b0, st.b1);
-      const mw = CFG.mirrorW * k, mg = CFG.mirrorGap * k;
-      wallRect(s, st.a0 - mg - mw, st.a0 - mg, st.b0, st.b1); wallRect(s, st.a1 + mg, st.a1 + mg + mw, st.b0, st.b1);
-    }
+    for (const st of ROOM.stations) wallRect(s, st.a0, st.a1, st.b0, st.b1);   // screens (Wall 2), mirrors (Wall 1)
   }
   for (const z of [back, ROOM.front]) pts.push(-ROOM.halfW, 0, z, ROOM.halfW, 0, z);
   const x0 = -ROOM.halfW, x1 = x0 - ROOM.entL, ez = ROOM.entW / 2;

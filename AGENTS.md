@@ -4,7 +4,7 @@ Instructions for any coding agent (Claude Code, Codex, …) working in this fold
 
 ## What this is
 
-A Three.js/WebGL GPU particle prototype for an architectural installation at ARCHITECT@WORK Kortrijk 2027 (student project). Architectural material data becomes a living particle system on **screens in a black corridor (40 m)**: two pairs of screens facing each other with mirrors either side, an LED **portal** across one end and an **interactive screen** across the other; **LED dashes** in the floor along the zebra crossing carry each chosen material's colour down the corridor; the corridor itself is dark (skylight covered, tube lights off). The middle (entrance + emergency exit) and both ends stay free. Simulated in one 3D scene (see README, branch `feature/portal-led-corridor`). Priority: convincing visuals and reliable interaction over technical complexity.
+A Three.js/WebGL GPU particle prototype for an architectural installation at ARCHITECT@WORK Kortrijk 2027 (student project). Architectural material data becomes a living particle system on **screens in a black corridor (40 m)**: 4 screens on the exit wall (Wall 2) with a mirror opposite each on Wall 1, an LED **portal** across one end and an **interactive screen** across the other; **LED dashes** in the floor along the zebra crossing carry each chosen material's colour down the corridor; the corridor itself is dark (skylight covered, tube lights off). The middle (entrance + emergency exit) and both ends stay free. Simulated in one 3D scene (see README, branch `feature/portal-led-corridor`). Priority: convincing visuals and reliable interaction over technical complexity.
 
 ## Run
 
@@ -33,7 +33,8 @@ css/style.css     all styles
 js/main.js        entry: renderer, scene, GPU sim setup, interaction, cards, overlay, UI, main loop
 js/room.js        room: curtained walls, screens + mirrors, portal, skylight roof, zebra crossings, surfacePoint, pick, views + camera, edges, free zones
 js/walk.js        first-person walking: keys, pointer lock, mouse look, collision areas
-js/xr.js          VR (WebXR, Quest Browser): headset camera, hand rays + pinch, teleport, card panel
+js/xr.js          VR (WebXR, Quest Browser): headset camera, hand rays + pinch, teleport, cards on the screen / portal
+quest-mirror.sh   live view of the Quest wearer's eye on the Mac (adb + ffplay)
 js/hand.js        procedural first-person hand, own scene, drawn in a second pass
 js/surfaces.js    procedural PBR textures (plaster, ceiling panels, polished concrete) + world-space box UVs
 js/materials.js   ALL material content + per-category DNA params — the only place data lives

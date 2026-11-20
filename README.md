@@ -20,8 +20,8 @@ The same page runs in the **Quest Browser**: an *ENTER VR* button appears wherev
 
 - **point + pinch** = press: the hand's pointing ray (the system's own, as in the Quest menus) goes through the same
   `pick()` as the mouse, within arm's reach (`CFG.reach`). Hold the pinch 1 s on a corridor screen to reveal a
-  material (the ray brightens as it fills up); pinch on the interactive screen or the portal opens the card, shown
-  as a panel in front of you.
+  material (the ray brightens as it fills up); pinch on the interactive screen or the portal opens the card: a small
+  panel on the screen itself, beside the material; on the portal on its nearest straight leg (flat, so readable).
 - **pinch on the floor, let go** = step there (a ring shows where; `CFG.teleportReach`, 8 m). You can also just walk
   in your play area.
 - Clicking *ENTER VR* also turns the sound on. Keys (E, T, R, …) still work from a keyboard on the page, not from
@@ -30,6 +30,8 @@ The same page runs in the **Quest Browser**: an *ENTER VR* button appears wherev
   `n=160` (≈26k particles), no area lights from the screens, 2 ceiling lights, an LED light every 10 m, curtains
   without sheen, MSAA on. Tune with `?n=…` and `CFG.xrScale` (render resolution). Check fps on the device:
   `dataWeb.fps` in the remote console (`chrome://inspect` on a laptop with the Quest on USB).
+- **Seeing what the wearer sees, on the Mac:** `./quest-mirror.sh` (Quest on USB, adb + ffplay) opens a live
+  window of one eye. It stops at once when adb doesn't see the Quest (cable, or the headset asleep).
 - **Getting it into the headset:** WebXR needs `https` or `localhost`. With the Quest on USB (developer mode),
   `adb reverse tcp:8000 tcp:8000` and open `http://localhost:8000` in the Quest Browser.
 
@@ -42,7 +44,8 @@ js/main.js        entry: scene, GPU simulation, cards, overlay, UI, main loop
 js/materials.js   material data: replace the placeholder content here
 js/room.js        the room: black corridor, exit, screens + mirrors, portal, interactive screen, views/camera, raycast, free zones
 js/walk.js        first-person walking: keys, pointer lock, mouse look, collision
-js/xr.js          VR (WebXR): headset camera, hand rays + pinch, teleport, card panel, VR button
+js/xr.js          VR (WebXR): headset camera, hand rays + pinch, teleport, cards on the screen / portal, VR button
+quest-mirror.sh   live view of the Quest wearer's eye on this Mac (adb + ffplay)
 js/hand.js        the visitor's procedural hand (own render pass)
 js/surfaces.js    procedural PBR textures: black plaster, ceiling panels, polished concrete
 js/reveal.js      material reveal on the corridor screens: slots for several visitors, transition, overlap
@@ -65,10 +68,9 @@ projectors and cameras along the whole corridor are too expensive):
 - **Free zones** for the emergency routes: both corridor ends, and the crossing in the middle between the
   entrance (Wall 1) and the **emergency exit** opposite it (Wall 2, behind a strip curtain, green EXIT sign).
   The **Plan** view shows them in green.
-- **Screens**: one pair facing each other in each half (4 in total, 5 × 2.5 m), each with a **mirror** either
-  side. Seen at an angle the mirrors show the screen opposite (real reflections of the particles and the LED
-  lines), so 4 screens read as many more. Holding on a screen for 1 s turns the whole screen into the nearest
-  material (the Option C shapes); the screen opposite echoes it.
+- **Screens**: 4 on Wall 2, the exit wall (two in each half, 5 × 2.5 m, never in front of the exit), each
+  with a **mirror** the same size opposite it on Wall 1 (real reflections of the particles and the LED lines).
+  Holding on a screen for 1 s turns the whole screen into the nearest material (the Option C shapes).
 - **LED dashes** (`leds.js`): short LED strips flush in the floor, in a dashed line along both sides of the
   zebra crossing (`ledDash`, `ledGap`, `ledInset`). Idle they carry the materials' colours (the particles'
   palette): every dash keeps changing colour smoothly (`ledCycle` colours/s), its neighbours a little behind

@@ -93,9 +93,8 @@ export function createLeds() {
     blending: THREE.AdditiveBlending }, 1));
   glow.renderOrder = 1;
   group.add(lines, glow);
-  // Reflections: the same dashes mirrored in the wall mirrors (stencil 2 = mirrors on Wall 1, 3 = on Wall 2,
-  // see roomSolids), drawn only there
-  for (const [ref, px] of [[2, -2 * w], [3, 2 * w]]) {
+  // Reflections: the same dashes mirrored in the mirrors on Wall 1 (stencil 2, see roomSolids), drawn only there
+  for (const [ref, px] of [[2, -2 * w]]) {
     const m = material(CFG.mirrorDim * CFG.ledCore, { stencilWrite: true, stencilRef: ref, stencilFunc: THREE.EqualStencilFunc,
       depthTest: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }, 0, -1);
     const copy = new THREE.Group();
