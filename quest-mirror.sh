@@ -76,7 +76,12 @@ stream() {
   while :; do
     if connect "$1" && awake; then
       said=
-      "$ADB" $S exec-out screenrecord --output-format=h264 --bit-rate 8M - || sleep 1
+      t=$(date +%s)
+      "$ADB" $S exec-out screenrecord --output-format=h264 --bit-rate 8M -
+      if [ $(( $(date +%s) - t )) -lt 5 ]; then   # failed at once: the Quest's video encoder is busy
+        [ -z "$busy" ] && note "The Quest can't record: is Meta's own casting on? Stop it in the headset" && busy=1
+        sleep 5
+      else busy=; fi
     else
       [ -z "$said" ] && note "Waiting for the Quest: on, worn, and on the cable or the same Wi-Fi" && said=1
       sleep 3
