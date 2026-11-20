@@ -30,8 +30,9 @@ The same page runs in the **Quest Browser**: an *ENTER VR* button appears wherev
   `n=160` (≈26k particles), no area lights from the screens, 2 ceiling lights, an LED light every 10 m, curtains
   without sheen, MSAA on. Tune with `?n=…` and `CFG.xrScale` (render resolution). Check fps on the device:
   `dataWeb.fps` in the remote console (`chrome://inspect` on a laptop with the Quest on USB).
-- **Seeing what the wearer sees, on the Mac:** `./quest-mirror.sh` (Quest on USB, adb + ffplay) opens a live
-  window of one eye. It stops at once when adb doesn't see the Quest (cable, or the headset asleep).
+- **Seeing what the wearer sees, on the Mac:** `./quest-mirror.sh` (Quest on USB) opens a live window of one eye
+  with scrcpy (`brew install scrcpy`, ~0.1 s delay); without scrcpy it falls back to adb screenrecord + ffplay.
+  It says so when adb doesn't see the Quest (cable, or the headset asleep).
 - **Getting it into the headset:** WebXR needs `https` or `localhost`. With the Quest on USB (developer mode),
   `adb reverse tcp:8000 tcp:8000` and open `http://localhost:8000` in the Quest Browser.
 
@@ -45,7 +46,7 @@ js/materials.js   material data: replace the placeholder content here
 js/room.js        the room: black corridor, exit, screens + mirrors, portal, interactive screen, views/camera, raycast, free zones
 js/walk.js        first-person walking: keys, pointer lock, mouse look, collision
 js/xr.js          VR (WebXR): headset camera, hand rays + pinch, teleport, cards on the screen / portal, VR button
-quest-mirror.sh   live view of the Quest wearer's eye on this Mac (adb + ffplay)
+quest-mirror.sh   live view of the Quest wearer's eye on this Mac (scrcpy, or adb + ffplay)
 js/hand.js        the visitor's procedural hand (own render pass)
 js/surfaces.js    procedural PBR textures: black plaster, ceiling panels, polished concrete
 js/reveal.js      material reveal on the corridor screens: slots for several visitors, transition, overlap

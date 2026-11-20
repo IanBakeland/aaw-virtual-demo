@@ -34,7 +34,7 @@ js/main.js        entry: renderer, scene, GPU sim setup, interaction, cards, ove
 js/room.js        room: curtained walls, screens + mirrors, portal, skylight roof, zebra crossings, surfacePoint, pick, views + camera, edges, free zones
 js/walk.js        first-person walking: keys, pointer lock, mouse look, collision areas
 js/xr.js          VR (WebXR, Quest Browser): headset camera, hand rays + pinch, teleport, cards on the screen / portal
-quest-mirror.sh   live view of the Quest wearer's eye on the Mac (adb + ffplay)
+quest-mirror.sh   live view of the Quest wearer's eye on the Mac (scrcpy, or adb + ffplay)
 js/hand.js        procedural first-person hand, own scene, drawn in a second pass
 js/surfaces.js    procedural PBR textures (plaster, ceiling panels, polished concrete) + world-space box UVs
 js/materials.js   ALL material content + per-category DNA params — the only place data lives
