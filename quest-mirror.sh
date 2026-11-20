@@ -43,7 +43,7 @@ EOF
   exit 0
 fi
 
-note() { echo "$1"; osascript -e "display notification \"$1\" with title \"Quest Cast\"" >/dev/null 2>&1; }
+note() { echo "$1" >&2; osascript -e "display notification \"$1\" with title \"Quest Cast\"" >/dev/null 2>&1; }
 usb() { "$ADB" -d get-state >/dev/null 2>&1; }
 # which Quest to record from (sets S); 1 when none can be reached right now
 connect() {
@@ -68,20 +68,31 @@ connect() {
 }
 awake() { "$ADB" $S shell dumpsys power 2>/dev/null | grep -q 'mWakefulness=Awake'; }
 
-trap 'exit 0' INT TERM
-said=
-while :; do
-  if ! connect "$1" || ! awake; then   # nothing to show yet: say so once, then keep trying
-    [ -z "$said" ] && note "Waiting for the Quest: on, worn, and on the cable or the same Wi-Fi" && said=1
-    sleep 3; continue
-  fi
+# One endless video stream: the Quest's recordings back to back (each ends after 3 minutes), and while the headset
+# sleeps (nobody wears it: a recording then crashes at once) or can't be reached, nothing: the window keeps its last
+# picture and carries on when it wakes. Only one window, never closed by this script.
+stream() {
   said=
-  ( sleep 2; osascript -e 'tell application "System Events" to if exists (process "ffplay") then set frontmost of process "ffplay" to true' >/dev/null 2>&1 ) &
-  "$ADB" $S exec-out screenrecord --output-format=h264 --bit-rate 8M - |
-    "$FFPLAY" -loglevel error -window_title "Quest" -fflags nobuffer -flags low_delay -framedrop -autoexit \
-      -probesize 32 -analyzeduration 0 -framerate 120 -sync ext \
-      -vf "crop=$CROP" -x 1280 -y 720 -
+  while :; do
+    if connect "$1" && awake; then
+      said=
+      "$ADB" $S exec-out screenrecord --output-format=h264 --bit-rate 8M - || sleep 1
+    else
+      [ -z "$said" ] && note "Waiting for the Quest: on, worn, and on the cable or the same Wi-Fi" && said=1
+      sleep 3
+    fi
+  done
+}
+FIFO=$(mktemp -u)
+trap 'kill $SPID 2>/dev/null; pkill -P $$ 2>/dev/null; rm -f "$FIFO"; exit 0' INT TERM
+while :; do   # the window: if it's closed, it opens again (stop: the Desktop icon, or Ctrl-C)
+  mkfifo "$FIFO"
+  stream "$1" > "$FIFO" & SPID=$!
+  ( sleep 3; osascript -e 'tell application "System Events" to if exists (process "ffplay") then set frontmost of process "ffplay" to true' >/dev/null 2>&1 ) &
+  "$FFPLAY" -loglevel quiet -window_title "Quest" -fflags nobuffer -flags low_delay -framedrop \
+    -probesize 32 -analyzeduration 0 -framerate 120 -sync ext -vf "crop=$CROP" -x 1280 -y 720 -i "$FIFO"
   # (the raw stream carries no timestamps: without -framerate/-sync ext ffplay plays it at 25 fps, so the
   # delay keeps growing; now each frame is shown as soon as it arrives)
+  kill $SPID 2>/dev/null; pkill -P $SPID 2>/dev/null; pkill -f "[e]xec-out screenrecord"; rm -f "$FIFO"
   sleep 1
 done
