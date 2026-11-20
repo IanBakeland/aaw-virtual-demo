@@ -1,0 +1,7 @@
+# Generated Android project and build output: regenerated with `bubblewrap update`
+*
+!.gitignore
+!twa-manifest.json
+!make-manifest.cjs
+!build.sh
+# never commit: the signing key and its passwords (back them up: updates must use the same key)
