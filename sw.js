@@ -10,7 +10,7 @@ self.addEventListener('fetch', e => {
   if (request.method !== 'GET' || !/^https?:/.test(request.url)) return;
   e.respondWith(caches.open(CACHE).then(async cache => {
     const cached = await cache.match(request);
-    const fresh = fetch(request).then(res => {
+    const fresh = fetch(request, { cache: 'no-cache' }).then(res => {   // ask the server (304 if unchanged), not the HTTP cache
       if (res.ok || res.type === 'opaque') cache.put(request, res.clone());
       return res;
     }).catch(() => cached);
