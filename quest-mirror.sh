@@ -1,54 +1,87 @@
 #!/bin/sh
 # Shows what the Quest wearer sees, live in a window on this Mac: one eye, cropped to the middle of the lens.
-#   ./quest-mirror.sh        over USB (lowest delay)
-#   ./quest-mirror.sh wifi   over Wi-Fi: with the cable in, it switches the Quest to Wi-Fi debugging and remembers
-#                            its address, so you can unplug; later runs connect without the cable (until the Quest
-#                            restarts or changes network: then plug in once more)
+#   ./quest-mirror.sh          over USB or Wi-Fi, and keeps it running (a watchdog: see below)
+#   ./quest-mirror.sh usb      over the cable only
+#   ./quest-mirror.sh install  puts a "Quest Cast" icon on the Desktop: click to start; click again to stop or
+#                              bring the window forward
+# Wi-Fi: with the cable in once, it switches the Quest to Wi-Fi debugging and remembers its address, so the cable
+# can go; again after the Quest restarts or changes network (both on the same network as the Mac or reachable).
+# Watchdog: it never stops on its own. The Quest's recording ends every 3 minutes, a headset nobody wears sleeps
+# and sends nothing, Wi-Fi drops: each time it waits, reconnects and opens the window again (in front).
 # Needs adb (developer mode on the Quest) and ffplay (brew install ffmpeg). (scrcpy 5 can't capture the Quest 2:
 # its OS rejects scrcpy's screen capture, "Wrong number of arguments"; adb screenrecord works.)
 ADB=${ADB:-$(command -v adb || echo ~/Library/Android/sdk/platform-tools/adb)}
+FFPLAY=${FFPLAY:-$(command -v ffplay || echo /opt/homebrew/bin/ffplay)}
 CROP=${CROP:-1730:974:1934:450}   # w:h:x:y of the right eye on the 3664×1920 display
-S=-d                              # which Quest: the one on the cable, or (wifi) its address
+IPF="$HOME/.quest-ip"             # the Quest's last Wi-Fi address
+HERE=$(cd "$(dirname "$0")" && pwd)
 
-if [ "$1" = wifi ]; then
-  IPF="$HOME/.quest-ip"           # the Quest's last Wi-Fi address
-  IP=$(cat "$IPF" 2>/dev/null)
-  state() { [ -n "$IP" ] && "$ADB" connect "$IP:5555" >/dev/null 2>&1; "$ADB" -s "$IP:5555" get-state 2>&1; }
-  # not reachable yet but on the cable: switch it to Wi-Fi (this restarts its debugging) and remember where it is
-  if ! state | grep -q '^device' && "$ADB" -d get-state >/dev/null 2>&1; then
-    IP=$("$ADB" -d shell ip -f inet addr show wlan0 | awk '/inet /{sub(/\/.*/, "", $2); print $2}')
-    echo "$IP" > "$IPF"
-    "$ADB" -d tcpip 5555 >/dev/null
-    for i in 1 2 3 4 5 6 7 8 9 10; do sleep 1; state | grep -q '^device' && break; done
-    echo "Wi-Fi debugging on ($IP): you can unplug the cable now."
-  fi
-  case "$(state)" in
-    device*) ;;
-    *unauthorized*) echo "The Quest asks to allow debugging from this Mac: put the headset on, tick 'always allow', OK; then run this again."; exit 1 ;;
-    *) echo "Can't reach the Quest over Wi-Fi${IP:+ at $IP}: plug in the cable once and run this again (same Wi-Fi as the Mac)."; exit 1 ;;
-  esac
-  S="-s $IP:5555"
-elif ! "$ADB" -d get-state >/dev/null 2>&1; then
-  echo "The Quest isn't connected: plug in the USB cable, put the headset on once (awake), allow USB debugging."
-  echo "(Or over Wi-Fi: ./quest-mirror.sh wifi)"
-  exit 1
+if [ "$1" = install ]; then       # the Desktop icon: a small AppleScript app with the Data Web icon
+  APP="$HOME/Desktop/Quest Cast.app" SP=$(mktemp -d)
+  cat > "$SP/cast.applescript" <<EOF
+set mirror to quoted form of "$HERE/quest-mirror.sh"
+if (do shell script "pgrep -f '[q]uest-mirror.sh' >/dev/null && echo on || echo off") is "on" then
+  set r to button returned of (display dialog "De Quest-casting staat aan." buttons {"Stop", "Toon venster"} default button "Toon venster" with title "Quest Cast")
+  if r is "Stop" then
+    do shell script "pkill -f '[q]uest-mirror.sh'; pkill -f '[w]indow_title Quest'; pkill -f '[e]xec-out screenrecord'; true"
+  else
+    tell application "System Events" to if exists (process "ffplay") then set frontmost of process "ffplay" to true
+  end if
+else
+  do shell script mirror & " > ~/Library/Logs/quest-mirror.log 2>&1 &"
+end if
+EOF
+  rm -rf "$APP" && osacompile -o "$APP" "$SP/cast.applescript"
+  mkdir "$SP/i.iconset"   # the app's icon from icons/icon-512.png
+  for s in 16 32 128 256 512; do
+    sips -z $s $s "$HERE/icons/icon-512.png" --out "$SP/i.iconset/icon_${s}x${s}.png" >/dev/null
+    sips -z $((s * 2)) $((s * 2)) "$HERE/icons/icon-512.png" --out "$SP/i.iconset/icon_${s}x${s}@2x.png" >/dev/null
+  done
+  iconutil -c icns "$SP/i.iconset" -o "$APP/Contents/Resources/applet.icns" && touch "$APP"
+  rm -rf "$SP"
+  echo "On the Desktop: Quest Cast. (Log: ~/Library/Logs/quest-mirror.log)"
+  exit 0
 fi
-# screenrecord stops after 3 minutes, so it restarts itself; close the window or Ctrl-C to stop.
-# A headset nobody wears sleeps and sends no picture: then it waits until someone puts it on.
-awake() { "$ADB" $S shell dumpsys power 2>/dev/null | grep -q 'mWakefulness=Awake'; }
-trap 'exit 0' INT
-while :; do
-  if ! awake; then
-    echo "Waiting for the headset to wake up (put it on)..."
-    until awake; do sleep 2; done
+
+note() { echo "$1"; osascript -e "display notification \"$1\" with title \"Quest Cast\"" >/dev/null 2>&1; }
+usb() { "$ADB" -d get-state >/dev/null 2>&1; }
+# which Quest to record from (sets S); 1 when none can be reached right now
+connect() {
+  if [ "$1" != usb ]; then
+    IP=$(cat "$IPF" 2>/dev/null)
+    [ -n "$IP" ] && "$ADB" connect "$IP:5555" >/dev/null 2>&1
+    if [ -n "$IP" ] && "$ADB" -s "$IP:5555" get-state 2>/dev/null | grep -q '^device'; then S="-s $IP:5555"; return 0; fi
+    if usb; then   # on the cable but not on Wi-Fi yet: switch it to Wi-Fi (restarts its debugging), remember it
+      IP=$("$ADB" -d shell ip -f inet addr show wlan0 | awk '/inet /{sub(/\/.*/, "", $2); print $2}')
+      if [ -n "$IP" ]; then
+        echo "$IP" > "$IPF"
+        "$ADB" -d tcpip 5555 >/dev/null
+        for i in 1 2 3 4 5 6 7 8 9 10; do
+          sleep 1; "$ADB" connect "$IP:5555" >/dev/null 2>&1
+          "$ADB" -s "$IP:5555" get-state 2>/dev/null | grep -q '^device' && { note "Wi-Fi on ($IP): the cable can go"; S="-s $IP:5555"; return 0; }
+        done
+      fi
+    fi
   fi
-  t0=$(date +%s)
+  usb && { S=-d; return 0; }
+  return 1
+}
+awake() { "$ADB" $S shell dumpsys power 2>/dev/null | grep -q 'mWakefulness=Awake'; }
+
+trap 'exit 0' INT TERM
+said=
+while :; do
+  if ! connect "$1" || ! awake; then   # nothing to show yet: say so once, then keep trying
+    [ -z "$said" ] && note "Waiting for the Quest: on, worn, and on the cable or the same Wi-Fi" && said=1
+    sleep 3; continue
+  fi
+  said=
+  ( sleep 2; osascript -e 'tell application "System Events" to if exists (process "ffplay") then set frontmost of process "ffplay" to true' >/dev/null 2>&1 ) &
   "$ADB" $S exec-out screenrecord --output-format=h264 --bit-rate 8M - |
-    ffplay -loglevel error -window_title "Quest" -fflags nobuffer -flags low_delay -framedrop -autoexit \
+    "$FFPLAY" -loglevel error -window_title "Quest" -fflags nobuffer -flags low_delay -framedrop -autoexit \
       -probesize 32 -analyzeduration 0 -framerate 120 -sync ext \
       -vf "crop=$CROP" -x 1280 -y 720 -
   # (the raw stream carries no timestamps: without -framerate/-sync ext ffplay plays it at 25 fps, so the
   # delay keeps growing; now each frame is shown as soon as it arrives)
-  # closed before the 3 minutes were up while the headset is awake: done (it fell asleep: wait for it again)
-  [ $(( $(date +%s) - t0 )) -lt 170 ] && awake && exit 0
+  sleep 1
 done

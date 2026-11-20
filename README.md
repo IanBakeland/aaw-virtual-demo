@@ -38,9 +38,11 @@ a hand model that follows your fingers (the WebXR generic hand, skin colour `CFG
   `adb install -r quest-app/app-release-signed.apk`. Rebuild only for a new name, icon or version. The signing key
   (`quest-app/android.keystore` + `keystore.env`) is local only: back it up, updates need the same key.
 - **Seeing what the wearer sees, on the Mac:** `./quest-mirror.sh` opens a live window of one eye (adb screenrecord
-  + ffplay) over USB; `./quest-mirror.sh wifi` does it over Wi-Fi (run it once with the cable in: it switches the
-  Quest to Wi-Fi debugging and remembers its address; again after the Quest restarts or changes network).
-  scrcpy 5 can't capture the Quest 2 (its OS rejects scrcpy's screen capture).
+  + ffplay), over Wi-Fi or the cable, and keeps it running (a watchdog: it reconnects, waits while the headset
+  sleeps, reopens the window in front). For Wi-Fi, plug the cable in once: it switches the Quest to Wi-Fi debugging
+  and remembers its address (again after the Quest restarts or changes network). `./quest-mirror.sh install` puts
+  a **Quest Cast** icon on the Desktop: click to start; click again to stop or bring the window forward. Log:
+  `~/Library/Logs/quest-mirror.log`. scrcpy 5 can't capture the Quest 2 (its OS rejects scrcpy's screen capture).
 - **Getting it into the headset:** WebXR needs `https` or `localhost`. With the Quest on USB (developer mode),
   `adb reverse tcp:8000 tcp:8000` and open `http://localhost:8000` in the Quest Browser.
 
