@@ -63,13 +63,14 @@ function addCluster(surf, ci, cu, b0, h) {   // all materials of category ci aro
 const nCat = CATEGORIES.length;
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rand() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 for (const st of ROOM.stations)
-  shuffle([...CATEGORIES.keys()]).forEach((ci, i) => addCluster(SURF.wall1, ci, st.a0 + (st.a1 - st.a0) * (i + 0.5) / nCat, st.b0, st.b1 - st.b0));
+  shuffle([...CATEGORIES.keys()]).forEach((ci, i) => addCluster(SURF.wall2, ci, st.a0 + (st.a1 - st.a0) * (i + 0.5) / nCat, st.b0, st.b1 - st.b0));
 for (let ci = 0; ci < nCat; ci++) addCluster(SURF.endNear, ci, ROOM.endW * (ci + 0.5) / nCat, 0, ROOM.endH);
-// Twins: the screen opposite carries the same materials at the same spots, and the portal carries those
-// of the interactive screen, spread along its arch: what is opened there glows in the portal, 46 m away
-const TWIN = new Map([[SURF.wall1, SURF.wall2], [SURF.endNear, SURF.arch]]);
+// Twins: the portal carries the materials of the interactive screen, spread along its arch: what is opened
+// there glows in the portal, 46 m away. (A corridor screen's material is its own twin: the mirror opposite shows it.)
+const TWIN = new Map([[SURF.endNear, SURF.arch]]);
 for (const n of nodes.slice()) {
   const surf = TWIN.get(n.surf), toArch = surf === SURF.arch;
+  if (!surf) { n.twin = n; continue; }
   const a = toArch ? n.a / ROOM.endW * ROOM.arch.L : n.a, b = toArch ? n.b / ROOM.endH * ROOM.arch.D : n.b;
   n.twin = { ...n, surf, a, b, pos: surfacePoint(surf, a, b), twin: n };
   nodes.push(n.twin);
@@ -115,7 +116,8 @@ const wallUniforms = {   // shared by the simulation and the renderer
   uO1: { value: SURF.wall1.o }, uN1: { value: SURF.wall1.n }, uO2: { value: SURF.wall2.o }, uN2: { value: SURF.wall2.n },
   uBox: { value: new THREE.Vector3(ROOM.halfW, ROOM.H / 2, ROOM.front) },   // half-size of the room, centred above the floor
   uEnd: { value: new THREE.Vector3(ROOM.zEnd, ROOM.endW / 2, ROOM.endH) },   // interactive screen: z, half-width, height
-  uScreen: { value: new THREE.Vector4(ROOM.stations[1].z, ROOM.screen.w / 2, ROOM.screen.y, ROOM.screen.y + ROOM.screen.h) },
+  uScreen: { value: new THREE.Vector4(ROOM.stations[2].z, ROOM.stations[3].z, ROOM.screen.w / 2, 0) },
+  uScreenY: { value: new THREE.Vector2(ROOM.screen.y, ROOM.screen.y + ROOM.screen.h) },
   uArch: { value: new THREE.Vector4(ROOM.arch.z, ROOM.arch.R, ROOM.arch.h, ROOM.arch.D / 2) },
   uArchBuild: { value: new THREE.Vector4(0, 0, 1, 1) },   // set by updatePortal
   uEcho: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uEchoR: { value: CFG.handRadius * 2 },
@@ -190,10 +192,9 @@ points.renderOrder = 2;
 scene.add(points);
 
 // ─── Mirrors ────────────────────────────────────────────────────────────────
-// The floor is plain matte concrete: no reflection. The wall mirrors beside the screens: the particles
-// mirrored across Wall 1 (drawn where its mirrors are, stencil 2) and across Wall 2 (stencil 3). Seen at
-// an angle they show the screen opposite.
-for (const [ref, x] of [[2, -2 * ROOM.halfW], [3, 2 * ROOM.halfW]]) {
+// The floor is plain matte concrete: no reflection. The mirrors on Wall 1, opposite the screens: the
+// particles mirrored across Wall 1, drawn where its mirrors are (stencil 2).
+for (const [ref, x] of [[2, -2 * ROOM.halfW]]) {
   const m = new THREE.Points(geo, new THREE.ShaderMaterial({ ...pointsParams,
     uniforms: { ...pointsMat.uniforms, uDim: { value: CFG.mirrorDim } },
     stencilWrite: true, stencilRef: ref, stencilFunc: THREE.EqualStencilFunc }));
@@ -451,7 +452,7 @@ function updateCards(dt) {
     }
     if (!h.open || !h.node) return;
     portal.echoUntil = time + CFG.archEcho;   // the portal stays built while the card is held, and archEcho s after
-    if (xr.on) { xr.placeCard(i, h.node.pos); return; }
+    if (xr.on) { xr.placeCard(i, h.node); return; }
     // the card floats next to the hand, flipping sides near the right edge
     const [hx, hy] = toScreen(h.pos), w = 280, ht = el.offsetHeight;
     const right = hx + 40 + w < innerWidth - 16;
@@ -518,7 +519,7 @@ function screenLight(x, y, z, w, h, lookZ, wall, station = null) {
   scene.add(l);
   screenLights.push(l);
 }
-for (const st of ROOM.stations) for (const [side, wall] of [[-1, SURF.wall1], [1, SURF.wall2]])
+for (const st of ROOM.stations) for (const [side, wall] of [[1, SURF.wall2]])
   screenLight(side * (ROOM.halfW - 0.02), ROOM.screen.y + ROOM.screen.h / 2, st.z, ROOM.screen.w, ROOM.screen.h, st.z, wall, st);
 screenLight(0, ROOM.endH / 2, ROOM.zEnd - 0.02, ROOM.endW, ROOM.endH, 0, SURF.endNear);
 const portalLight = new THREE.PointLight(0xffffff, CFG.portalLight, CFG.portalRange * CFG.unitsPerMetre, 2);

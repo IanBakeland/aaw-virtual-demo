@@ -20,10 +20,9 @@ export const CFG = {
   houseLights: 0,                           // the tube lights during the event (share of ceilingIntensity): off; on in an emergency
   jointEvery: 6,                            // metres between the saw-cut joints across the floor
   zebraStripe: 0.5, zebraWidth: 2,          // the zebra crossing down the whole corridor: stripe width (= gap), width across
-  // the screens in the corridor: one pair facing each other in each half, with mirrors either side of each screen
+  // the screens in the corridor: 4 on Wall 2 (the exit wall), two in each half, a mirror the same size opposite each
   screenW: 5, screenH: 2.5, screenY: 0.3,   // width, height, bottom edge above the floor
-  mirrorW: 1.2, mirrorGap: 0.3,             // mirror panels: width, gap to the screen
-  mirrorDim: 0.85,                          // how bright the screens opposite look in the mirrors
+  mirrorDim: 0.85,                          // how bright the screens look in the mirrors
   // the portal (LED arch) at one end: grab a material on it and it builds itself out of that material
   archR: 1.5, archLeg: 2, archDepth: 1.6, archFrame: 0.35,   // inner radius, height of the straight legs, depth, frame
   archEcho: 8,          // seconds it shows a material chosen on it or on the interactive screen (46 m away)

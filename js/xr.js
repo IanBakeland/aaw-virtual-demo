@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CFG } from './config.js';
-import { camera, pickRay } from './room.js';
+import { camera, pickRay, ROOM, SURF, surfacePoint } from './room.js';
 import { walkable } from './walk.js';
 import { hands, player } from './state.js';
 
@@ -38,13 +38,15 @@ export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
   spot.visible = false;
   scene.add(spot);
 
-  // The card of an opened material, as a panel in front of you (the page's cards don't show in VR)
+  // The card of an opened material: a small panel on the screen itself, beside the material (the page's
+  // cards don't show in VR). On the portal it goes on the nearest straight leg: flat, so it stays readable.
+  const CW = 0.6 * k, CH = 0.75 * k;   // its size (world units)
   const cards = [0, 1].map(() => {
     const cv = Object.assign(document.createElement('canvas'), { width: 512, height: 640 });
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.36 * k, 0.45 * k),
-      new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, fog: false, toneMapped: false }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(CW, CH),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, fog: false, toneMapped: false }));
     m.visible = false; m.renderOrder = 3;
     scene.add(m);
     return { cv, tex, m, fresh: true };
@@ -164,14 +166,23 @@ export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
       img.onload = () => draw(img);
       img.src = c.image;
     },
-    // keep a card a little in front of you, toward the material it belongs to
-    placeCard(i, at) {
-      const c = cards[i];
-      d.subVectors(at, camera.position);
-      const dist = Math.min(0.7 * k, d.length() * 0.6);
-      hit.copy(camera.position).addScaledVector(d.normalize(), dist).setY(camera.position.y - 0.1 * k);
-      if (c.fresh) { c.m.position.copy(hit); c.fresh = false; } else c.m.position.lerp(hit, 0.15);
-      c.m.lookAt(camera.position);
+    // put a just-opened card on the surface of its material n (it stays there while open)
+    placeCard(i, n) {
+      const c = cards[i], m = c.m, clamp = THREE.MathUtils.clamp;
+      if (!c.fresh) return;
+      c.fresh = false;
+      if (n.surf === SURF.arch) {   // the leg on the material's side, at chest height, within the portal's depth
+        const { R, h, z, D } = ROOM.arch, s = Math.sign(n.pos.x) || 1;
+        m.position.set(s * (R - 0.03 * k), clamp(1.4 * k, CH / 2, h - CH / 2), clamp(n.pos.z, z - D / 2 + CW / 2, z + D / 2 - CW / 2));
+        m.lookAt(0, m.position.y, m.position.z);
+        return;
+      }
+      // a flat screen: beside the material, on the side with room, kept on the screen
+      const sf = n.surf, W = sf === SURF.endNear ? ROOM.endW : Infinity, Hs = sf === SURF.endNear ? ROOM.endH : ROOM.screen.y + ROOM.screen.h;
+      const side = n.a + 0.15 * k + CW <= W ? 1 : -1;
+      const a = clamp(n.a + side * (0.15 * k + CW / 2), CW / 2, W - CW / 2), b = clamp(n.b, CH / 2, Hs - CH / 2);
+      surfacePoint(sf, a, b, 0.03 * k, m.position);
+      m.lookAt(hit.copy(m.position).add(sf.n));
     },
   };
 }

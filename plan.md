@@ -182,7 +182,7 @@ Each milestone ends with: page loads, console clean, fps noted, screenshot check
 - [ ] **M8 Extras (only if time)** — a slow idle echo between the walls, smoother state transitions, `localStorage` memory.
 
 **Finish**
-- [x] **VR (2026-11-19)** — `js/xr.js`: Quest Browser via WebXR, head = camera, hand rays + pinch through `pickRay()`, pinch on the floor = teleport, card as a 3D panel, lighter `CFG.vr` profile (`?vr`). Verified with a simulated XR session in the browser; not yet on a real Quest (fps, hand tracking, visuals unmeasured).
+- [x] **VR (2026-11-19)** — `js/xr.js`: Quest Browser via WebXR, head = camera, hand rays + pinch through `pickRay()`, pinch on the floor = teleport, card as a 3D panel, lighter `CFG.vr` profile (`?vr`). Verified with a simulated XR session in the browser and on a Quest 2 (runs, both hands tracked). 2026-11-19: 4 screens moved to the exit wall (mirrors opposite on Wall 1), VR cards on the screen / portal leg, `quest-mirror.sh`.
 - [ ] **M9 Test + docs** — full checklist (§9), `README.md` update (run, controls, data replacement, limitations, next steps).
 
 Out of scope: projector calibration/mapping, real foot tracking, LiDAR/depth cameras, multi-PC setup, WebGPU, backends.

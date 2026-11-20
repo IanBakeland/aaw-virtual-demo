@@ -41,7 +41,8 @@ uniform float uTime;
 uniform vec3 uO1, uN1, uO2, uN2;   // walls: a point on it, normal into the room
 uniform vec3 uBox;                 // half-size of the room, centred above the middle of the floor
 uniform vec3 uEnd;                 // interactive screen: z, half-width, height
-uniform vec4 uScreen;              // corridor screens: |z| of their centres, half-width, bottom, top
+uniform vec4 uScreen;              // corridor screens: |z| of the two centres in each half, half-width
+uniform vec2 uScreenY;             // their bottom, top
 uniform vec4 uArch;                // portal: z, inner radius, height of its straight legs, half its depth
 uniform vec4 uArchBuild;           // portal building itself: amount 0..1, category, block length, rows across the depth
 uniform vec4 uEcho[2];             // each hand mirrored onto the opposite wall: xyz = position, w = strength
@@ -278,7 +279,8 @@ void main(){
          * (w == 0.0 ? uWallAlpha.x : w == 1.0 ? uWallAlpha.y : w == 2.0 ? uWallAlpha.z : uWallAlpha.w);
   // only what lands on a screen is shown: soft cut-off at its edges
   float outside;
-  if (w < 1.5) outside = max(abs(abs(P.z) - uScreen.x) - uScreen.y, abs(P.y - (uScreen.z + uScreen.w) * 0.5) - (uScreen.w - uScreen.z) * 0.5);
+  if (w < 1.5) outside = max(min(abs(abs(P.z) - uScreen.x), abs(abs(P.z) - uScreen.y)) - uScreen.z,
+                            abs(P.y - (uScreenY.x + uScreenY.y) * 0.5) - (uScreenY.y - uScreenY.x) * 0.5);
   else if (w == 2.0) outside = max(-P.y, abs(P.z - uArch.x) - uArch.w);
   else outside = max(abs(P.x) - uEnd.y, abs(P.y - uEnd.z * 0.5) - uEnd.z * 0.5);
   vAlpha *= 1.0 - smoothstep(0.0, 0.15, outside);
