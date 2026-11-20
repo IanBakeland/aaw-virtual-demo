@@ -34,7 +34,7 @@ js/main.js        entry: renderer, scene, GPU sim setup, interaction, cards, ove
 js/room.js        room: curtained walls, screens + mirrors, portal, skylight roof, zebra crossings, surfacePoint, pick, views + camera, edges, free zones
 js/walk.js        first-person walking: keys, pointer lock, mouse look, collision areas
 js/xr.js          VR (WebXR, Quest Browser): headset camera, hand rays + pinch, teleport, cards on the screen / portal
-quest-mirror.sh   live view of the Quest wearer's eye on the Mac (scrcpy, or adb + ffplay)
+quest-mirror.sh   live view of the Quest wearer's eye on the Mac, over USB or Wi-Fi (adb + ffplay)
 manifest.webmanifest, sw.js, icons/   the installable Quest app: name + icon, offline cache (https only)
 quest-app/        Quest app (APK) via Meta's Bubblewrap: build.sh, twa-manifest.json; keystore stays local
 js/hand.js        procedural first-person hand, own scene, drawn in a second pass
