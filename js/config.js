@@ -60,6 +60,7 @@ export const CFG = {
   // VR (xr.js): the headset's render resolution (1 = the browser's default; lower = faster, blurrier),
   // how far a pinch on the floor can take you (m)
   xrScale: 1, teleportReach: 8,
+  xrHand: '#f1d3bf', xrHandGlow: 0.18,   // your hand in VR: skin colour, how much it lights itself in the dark corridor
   wind: 1.1, windReach: 3,      // walking past moves the particles like a breeze: strength, reach (metres)
   // the room's surfaces and light (surfaces.js, room.js)
   wallTile: 2.4, floorTile: 3.1,   // metres per texture tile (detail); the colour variation repeats ~4× wider
