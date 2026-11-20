@@ -37,9 +37,10 @@ a hand model that follows your fingers (the WebXR generic hand, skin colour `CFG
   offline; a new version published there shows from the second launch on. Build: `quest-app/build.sh`; install:
   `adb install -r quest-app/app-release-signed.apk`. Rebuild only for a new name, icon or version. The signing key
   (`quest-app/android.keystore` + `keystore.env`) is local only: back it up, updates need the same key.
-- **Seeing what the wearer sees, on the Mac:** `./quest-mirror.sh` (Quest on USB) opens a live window of one eye
-  with scrcpy (`brew install scrcpy`, ~0.1 s delay); without scrcpy it falls back to adb screenrecord + ffplay.
-  It says so when adb doesn't see the Quest (cable, or the headset asleep).
+- **Seeing what the wearer sees, on the Mac:** `./quest-mirror.sh` opens a live window of one eye (adb screenrecord
+  + ffplay) over USB; `./quest-mirror.sh wifi` does it over Wi-Fi (run it once with the cable in: it switches the
+  Quest to Wi-Fi debugging and remembers its address; again after the Quest restarts or changes network).
+  scrcpy 5 can't capture the Quest 2 (its OS rejects scrcpy's screen capture).
 - **Getting it into the headset:** WebXR needs `https` or `localhost`. With the Quest on USB (developer mode),
   `adb reverse tcp:8000 tcp:8000` and open `http://localhost:8000` in the Quest Browser.
 
@@ -53,7 +54,7 @@ js/materials.js   material data: replace the placeholder content here
 js/room.js        the room: black corridor, exit, screens + mirrors, portal, interactive screen, views/camera, raycast, free zones
 js/walk.js        first-person walking: keys, pointer lock, mouse look, collision
 js/xr.js          VR (WebXR): headset camera, hand rays + pinch, teleport, cards on the screen / portal, VR button
-quest-mirror.sh   live view of the Quest wearer's eye on this Mac (scrcpy, or adb + ffplay)
+quest-mirror.sh   live view of the Quest wearer's eye on this Mac, over USB or Wi-Fi (adb + ffplay)
 manifest.webmanifest, sw.js, icons/   the installable app: name + icon, offline cache
 quest-app/        builds the Quest app (APK) with Bubblewrap: build.sh, twa-manifest.json
 js/hand.js        the visitor's procedural hand (own render pass)

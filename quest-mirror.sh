@@ -1,22 +1,43 @@
 #!/bin/sh
-# Shows what the Quest wearer sees, live in a window on this Mac (over USB): one eye, cropped to the middle of
-# the lens. Needs adb (developer mode on the Quest) and scrcpy (brew install scrcpy, ~0.1 s delay); without
-# scrcpy it falls back to adb screenrecord + ffplay (brew install ffmpeg), which lags more.
+# Shows what the Quest wearer sees, live in a window on this Mac: one eye, cropped to the middle of the lens.
+#   ./quest-mirror.sh        over USB (lowest delay)
+#   ./quest-mirror.sh wifi   over Wi-Fi: with the cable in, it switches the Quest to Wi-Fi debugging and remembers
+#                            its address, so you can unplug; later runs connect without the cable (until the Quest
+#                            restarts or changes network: then plug in once more)
+# Needs adb (developer mode on the Quest) and ffplay (brew install ffmpeg). (scrcpy 5 can't capture the Quest 2:
+# its OS rejects scrcpy's screen capture, "Wrong number of arguments"; adb screenrecord works.)
 ADB=${ADB:-$(command -v adb || echo ~/Library/Android/sdk/platform-tools/adb)}
 CROP=${CROP:-1730:974:1934:450}   # w:h:x:y of the right eye on the 3664×1920 display
-export ADB                        # scrcpy finds adb through this
-if ! "$ADB" get-state >/dev/null 2>&1; then
+S=-d                              # which Quest: the one on the cable, or (wifi) its address
+
+if [ "$1" = wifi ]; then
+  IPF="$HOME/.quest-ip"           # the Quest's last Wi-Fi address
+  IP=$(cat "$IPF" 2>/dev/null)
+  state() { [ -n "$IP" ] && "$ADB" connect "$IP:5555" >/dev/null 2>&1; "$ADB" -s "$IP:5555" get-state 2>&1; }
+  # not reachable yet but on the cable: switch it to Wi-Fi (this restarts its debugging) and remember where it is
+  if ! state | grep -q '^device' && "$ADB" -d get-state >/dev/null 2>&1; then
+    IP=$("$ADB" -d shell ip -f inet addr show wlan0 | awk '/inet /{sub(/\/.*/, "", $2); print $2}')
+    echo "$IP" > "$IPF"
+    "$ADB" -d tcpip 5555 >/dev/null
+    for i in 1 2 3 4 5 6 7 8 9 10; do sleep 1; state | grep -q '^device' && break; done
+    echo "Wi-Fi debugging on ($IP): you can unplug the cable now."
+  fi
+  case "$(state)" in
+    device*) ;;
+    *unauthorized*) echo "The Quest asks to allow debugging from this Mac: put the headset on, tick 'always allow', OK; then run this again."; exit 1 ;;
+    *) echo "Can't reach the Quest over Wi-Fi${IP:+ at $IP}: plug in the cable once and run this again (same Wi-Fi as the Mac)."; exit 1 ;;
+  esac
+  S="-s $IP:5555"
+elif ! "$ADB" -d get-state >/dev/null 2>&1; then
   echo "The Quest isn't connected: plug in the USB cable, put the headset on once (awake), allow USB debugging."
+  echo "(Or over Wi-Fi: ./quest-mirror.sh wifi)"
   exit 1
 fi
-if command -v scrcpy >/dev/null; then
-  exec scrcpy --crop="$CROP" --no-audio --no-control --max-fps=60 --video-bit-rate=8M --window-title=Quest
-fi
-# Fallback. screenrecord stops after 3 minutes, so it restarts itself; close the window or Ctrl-C to stop.
+# screenrecord stops after 3 minutes, so it restarts itself; close the window or Ctrl-C to stop.
 trap 'exit 0' INT
 while :; do
   t0=$(date +%s)
-  "$ADB" exec-out screenrecord --output-format=h264 --bit-rate 12M - |
+  "$ADB" $S exec-out screenrecord --output-format=h264 --bit-rate 8M - |
     ffplay -loglevel error -window_title "Quest" -fflags nobuffer -flags low_delay -framedrop -autoexit \
       -probesize 32 -analyzeduration 0 -framerate 120 -sync ext \
       -vf "crop=$CROP" -x 1280 -y 720 -
