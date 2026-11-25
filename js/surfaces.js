@@ -132,3 +132,42 @@ export function boxWorldUV(geo, unitsPerMetre) {
   uv.needsUpdate = true;
   return geo;
 }
+
+// ─── The exhibition halls' surfaces (halls.js) ──────────────────────────────
+// The halls are unlit (their daylight is baked into vertex colours), so each texture is a single colour map
+// with its relief already shaded in: grey around 0.9, multiplied with the vertex colour. 512 px, tiling.
+// tile: metres per repeat (set as map.repeat by the caller).
+const H = 512;
+const greyMap = v => greyTexture(v, H, true);
+export function hallSurfaces(seed = 61) {
+  const rnd = mulberry32(seed);
+  // concrete floor (6 m): tonal clouds, aggregate, pores, worn patches, a few hairline cracks
+  const tone = fbm(H, rnd, [[2, 1], [5, 0.6], [14, 0.3], [60, 0.12]]);
+  const c = tone.map(v => 0.9 + v * 0.16 + (rnd() - 0.5) * 0.05);
+  stamp(c, H, rnd, 2600, 0.5, 1.4, 0.05); stamp(c, H, rnd, 1400, 0.5, 1.2, -0.12);
+  for (let k = 0; k < 6; k++) {
+    let x = rnd() * H, y = rnd() * H, a = rnd() * 6.28;
+    for (let s = 0; s < 160; s++) { a += (rnd() - 0.5) * 0.6; x += Math.cos(a); y += Math.sin(a); c[((y | 0) % H + H) % H * H + ((x | 0) % H + H) % H] -= 0.09; }
+  }
+  // trapezoidal metal cladding (2 m): 6 ribs, crest light, its flanks darker, faint streaks running down
+  const streak = fbm(H, rnd, [[3, 1], [9, 0.5]]), metal = new Float32Array(H * H), P = H / 6;
+  for (let y = 0; y < H; y++) for (let x = 0; x < H; x++) {
+    const f = (x % P) / P, prof = f < 0.25 ? 1 : f < 0.35 ? 0.8 : f < 0.9 ? 0.93 : 0.86;
+    metal[y * H + x] = prof + streak[(y >> 4) * H + x] * 0.05 + (rnd() - 0.5) * 0.015;
+  }
+  // roof underside (4 m): insulated sandwich panels 1 m wide, fine ribs, joints, each panel a little different
+  const roof = new Float32Array(H * H), pw = H / 4, ptone = Array.from({ length: 4 }, () => (rnd() - 0.5) * 0.06);
+  for (let y = 0; y < H; y++) for (let x = 0; x < H; x++) {
+    const e = Math.min(y % pw, pw - y % pw);
+    roof[y * H + x] = 0.95 + ptone[(y / pw) | 0] - (e < 2 ? 0.22 : 0) - ((y % 26) < 2 ? 0.04 : 0) + (rnd() - 0.5) * 0.02;
+  }
+  // needle-felt carpet (1.5 m): fine fibre speckle over soft clouds
+  const fel = fbm(H, rnd, [[4, 1], [16, 0.4]]);
+  const carpet = fel.map(v => 0.88 + v * 0.08 + (rnd() - 0.5) * 0.16);
+  // a stand's wall panels (1 m): white panels between aluminium posts
+  const panel = new Float32Array(H * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < H; x++)
+    panel[y * H + x] = (x < 6 ? 0.72 + (x === 2 ? 0.2 : 0) : 0.97) + (rnd() - 0.5) * 0.015;
+  for (const a of [c, metal, roof, carpet, panel]) for (let i = 0; i < a.length; i++) a[i] = Math.min(1, a[i]);
+  return { concrete: greyMap(c), metal: greyMap(metal), roof: greyMap(roof), carpet: greyMap(carpet), panel: greyMap(panel) };
+}
