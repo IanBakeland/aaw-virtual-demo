@@ -64,6 +64,7 @@ js/surfaces.js    procedural PBR textures: black plaster, ceiling panels, polish
 js/reveal.js      material reveal on the corridor screens: slots for several visitors, transition, overlap
 js/leds.js        the white LED lines in the floor along the zebra crossing (broken at the entrance only): real light, reflections
 js/halls.js       the two exhibition halls (warehouses) at the corridor's ends: traced from the floor plan, low detail, baked daylight; the portal and the interactive screen stand in them
+js/surfaces.js    (also) the halls' textures: concrete, metal cladding, roof panels, carpet, stand panels, relief baked in
 js/shapes.js      the material shapes (strata, truss, crystal, facade, weave, grain, growth)
 js/config.js      tuning values (CFG)
 js/shaders.js     GLSL: simulation + particle rendering
