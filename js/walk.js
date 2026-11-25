@@ -23,7 +23,15 @@ const AREAS = [   // [x0, x1, z0, z1], world units
   [-arch.R + r, arch.R - r, az0 - r - 0.01, az1 + r + 0.01],   // through the portal
   ...HALLS.map(h => [h.x0 + r, h.x1 - r, h.z0 + r, h.z1 - r]),   // the exhibition halls (through the stands: low detail)
 ];
-export const walkable = (x, z) => AREAS.some(([x0, x1, z0, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1);
+// Solid things standing in those areas, kept bodyRadius away: the portal's two walls and the interactive
+// screen's wall (both stand in the halls). Through the portal you still walk, between its walls.
+const ri = arch.R + 0.04 * k, ro = ri + arch.frame, wallT = 0.3;   // (wallT: the screen's wall, as in roomSolids)
+const SOLIDS = [
+  [-ro - r, -ri + r, az0 - r, az1 + r], [ri - r, ro + r, az0 - r, az1 + r],   // the portal's walls
+  [-endW / 2 - r, endW / 2 + r, zEnd - r, zEnd + wallT + r],                  // the interactive screen's wall
+];
+const inside = (x, z) => ([x0, x1, z0, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1;
+export const walkable = (x, z) => AREAS.some(inside(x, z)) && !SOLIDS.some(inside(x, z));
 
 // Start at the outer end of the entrance, looking in toward Wall 2: the way a visitor arrives
 export function startWalk() {
