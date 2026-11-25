@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CFG } from './config.js';
 import { ROOM } from './room.js';
+import { HALLS } from './halls.js';
 import { player } from './state.js';
 import { clamp } from './utils.js';
 
@@ -20,7 +21,7 @@ const AREAS = [   // [x0, x1, z0, z1], world units
   [-endW / 2 + r, endW / 2 - r, f - 0.01, zEnd - r],     // near end, up to the interactive screen
   [-endW / 2 + r, endW / 2 - r, az1 + r, -f + 0.01],     // far end, up to the portal
   [-arch.R + r, arch.R - r, az0 - r - 0.01, az1 + r + 0.01],   // through the portal
-  [-endW / 2 + r, endW / 2 - r, az0 - 6 * k, az0 - r],   // beyond it: into the hall
+  ...HALLS.map(h => [h.x0 + r, h.x1 - r, h.z0 + r, h.z1 - r]),   // the exhibition halls (through the stands: low detail)
 ];
 export const walkable = (x, z) => AREAS.some(([x0, x1, z0, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1);
 
