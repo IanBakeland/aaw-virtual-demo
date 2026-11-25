@@ -7,12 +7,11 @@ import { hallSurfaces, boxWorldUV } from './surfaces.js';
 
 // ─── The two exhibition halls at the corridor's ends (low detail) ───────────
 // Traced from the fair's floor plan: Hall South beyond one end (the portal stands in it, between the green
-// zones), Hall North beyond the other (the interactive screen stands in it, against the stands). Both are
-// warehouses: steel portal frames under a pitched roof with daylight strips, ribbed metal cladding on a
-// concrete plinth, a concrete floor, high-bay lamps. Stands in rows as on the plan, two bars, display walls,
-// green zones, a seminar room, the zebra crossing running on. The daylight is baked into vertex colours (a fixed
-// sun), and the surfaces' relief into their textures (surfaces.js): a draw call per texture, no lights, so none
-// of it leaks into the dark corridor. Stands and products are placeholders.
+// zones), Hall North beyond the other (the interactive screen stands in it, against the stands): Kortrijk
+// Xpo's halls 4 and 5, built like them (see the shell below). Stands in rows as on the plan, two bars, display
+// walls, green zones, a seminar room, the zebra crossing running on. The light is baked into vertex colours and
+// the surfaces' relief into their textures (surfaces.js): a draw call per texture, no lights, so none of it
+// leaks into the dark corridor. Stands and products are placeholders.
 const k = CFG.unitsPerMetre;
 // plan pixels → world units: the plan's corridor (x 935..1300) is the 40 m corridor, its crossing runs at y 600
 const S = CFG.wallL / (1300 - 935) * k;
@@ -46,7 +45,7 @@ const LOUNGE = [262, 359, 473, 500, 612, 641, 766, 796].flatMap(x => [[x, 470], 
   .concat([[1501, 383], [1603, 383], [1501, 752], [1603, 752]]);
 const BOOTH = ['#c8553d', '#2f6690', '#3a7d44', '#e0a458', '#6c4f77', '#d9d4c7', '#1f2933', '#b33f62', '#4a90a4', '#8a9a5b'];
 const PRODUCT = ['#b98b5e', '#8c8279', '#d6d2c4', '#6e6a64', '#a8553a', '#c9c3b6', '#3d3b38', '#9fb4c7'];
-const STEEL = '#59636b', CLAD = '#aab3b8', PLINTH = '#9c9991', FLOOR = '#bcb9b1', ROOF = '#c8cdd0';
+const WALL = '#6b7073', PILASTER = '#62676a', FLOOR = '#bdbab3', CEILING = '#2c2e31', BEAM = '#1d1f21', TRUSS = '#c4c7c9';
 
 // the halls' footprints (world units): South beyond the portal's end, North beyond the screen's (walk.js)
 export const HALLS = [
@@ -55,22 +54,23 @@ export const HALLS = [
 ];
 
 // textures and how many metres each covers
-const TILE = { concrete: 6, metal: 2, roof: 4, carpet: 1.5, panel: 1 };
+const TILE = { concrete: 6, wall: 4.5, roof: 4, carpet: 1.5, panel: 1 };
 
 export function createHalls(anisotropy = 8) {
-  const H = CFG.hallH * k, RISE = CFG.hallRise * k, m = k;
-  const parts = { plain: [], concrete: [], metal: [], roof: [], carpet: [], panel: [] };
+  const H = CFG.hallH * k, m = k;
+  const parts = { plain: [], concrete: [], wall: [], roof: [], carpet: [], panel: [] };
   let grp = 'plain';   // the texture what's added now gets
   const as = (g, f) => { grp = g; f(); grp = 'plain'; };
-  const sun = new THREE.Vector3(0.35, 1, 0.5).normalize(), c = new THREE.Color(), n = new THREE.Vector3();
-  const warm = new THREE.Color(CFG.hallLight);   // the colour of the daylight: a warm white
-  // baked daylight: faces toward the sun brighter, the rest lit by the bright hall around them
+  const c = new THREE.Color(), n = new THREE.Vector3(), extras = [];
+  const warm = new THREE.Color(CFG.hallLight);   // the colour of the hall lights: a warm white
+  // baked light from the downlights above: tops bright, sides darker the higher they are, undersides dark
   const add = (geo, col, lit = true) => {
     geo = geo.index ? geo.toNonIndexed() : geo;
     if (grp === 'plain') geo.deleteAttribute('uv'); else boxWorldUV(geo, k);   // UVs in metres
-    const nr = geo.attributes.normal, cols = new Float32Array(nr.count * 3);
+    const nr = geo.attributes.normal, pos = geo.attributes.position, cols = new Float32Array(nr.count * 3);
     for (let i = 0; i < nr.count; i++) {
-      const f = lit ? 0.64 + 0.36 * Math.max(0, n.fromBufferAttribute(nr, i).dot(sun)) : 1;
+      const ny = n.fromBufferAttribute(nr, i).y, up = Math.min(1, pos.getY(i) / H);
+      const f = !lit ? 1 : ny > 0.5 ? 0.98 : ny < -0.5 ? 0.45 : 0.86 - 0.3 * up;
       c.set(col).multiplyScalar(f);
       if (lit) c.multiply(warm);
       c.toArray(cols, i * 3);
@@ -103,59 +103,59 @@ export function createHalls(anisotropy = 8) {
     }
   };
 
-  // ── the warehouses: concrete floor with joints, cladding on a plinth, pitched roof on steel portal frames
+  // ── the halls, as Kortrijk Xpo's halls 4 and 5 are (site photo): a flat dark ceiling on a grid of beams with
+  // downlights, rows of trusses hanging under it, grey panelled walls between pilasters with white units on
+  // them, a big hall number, a concrete floor. Lit from above: floors and tops bright, walls darker upward.
   const T = 0.3 * m, w = ROOM.halfW, bay = 6 * m, F = -0.05 * m;   // F: top of the halls' floor
-  for (const h of HALLS) {
-    const { x0, x1, z0, z1 } = h, xc = (x0 + x1) / 2, L = z1 - z0;
-    const yRoof = x => H + RISE * (1 - Math.abs(x - xc) / (xc - x0));   // underside of the roof at x
+  HALLS.forEach((h, hi) => {
+    const { x0, x1, z0, z1 } = h, xc = (x0 + x1) / 2;
     // the floor, 5 cm under the corridor's, and what lies on it in layers 1 cm apart, never in the same plane
     // (far off, depth is only about a centimetre precise: shared planes would flicker)
     as('concrete', () => box(x0, x1, -0.3 * m, F, z0, z1, FLOOR));
     for (let z = z0 + bay; z < z1; z += bay) box(x0, x1, F, F + 0.01 * m, z - 0.02 * m, z + 0.02 * m, '#8f8c85', false);   // saw cuts
     for (let x = x0 + bay; x < x1; x += bay) box(x - 0.02 * m, x + 0.02 * m, F, F + 0.015 * m, z0, z1, '#8f8c85', false);
-    // long walls: ribbed metal cladding (its ribs in the texture) over a concrete plinth
-    for (const [xa, xb, s] of [[x0 - T, x0, 1], [x1, x1 + T, -1]]) {
-      as('metal', () => box(xa, xb, 0, H, z0, z1, CLAD));
-      as('concrete', () => box(s > 0 ? xb : xa - 0.15 * m, s > 0 ? xb + 0.15 * m : xa, 0, 1.2 * m, z0, z1, PLINTH));
-    }
-    // gable ends; the one at the corridor has an opening its size
-    const gable = [[x0 - T, 0], [x1 + T, 0], [x1 + T, H], [xc, H + RISE], [x0 - T, H]];
+    // walls: grey panels; the end at the corridor has an opening its size
     const far = h.open ? [z0 - T, z0] : [z1, z1 + T], near = h.open ? [z1 - T, z1] : [z0, z0 + T];   // both on the hall's side
-    as('metal', () => {
-      prism(gable, ...far, CLAD);
-      prism(gable, ...near, CLAD, true, [[-w, 0.01], [w, 0.01], [w, ROOM.H], [-w, ROOM.H]]);
+    as('wall', () => {
+      box(x0 - T, x0, 0, H, z0, z1, WALL); box(x1, x1 + T, 0, H, z0, z1, WALL);
+      const end = [[x0 - T, 0], [x1 + T, 0], [x1 + T, H], [x0 - T, H]];
+      prism(end, ...far, WALL);
+      prism(end, ...near, WALL, true, [[-w, 0.01], [w, 0.01], [w, ROOM.H], [-w, ROOM.H]]);
     });
-    const dz = h.open ? 1 : -1, door = far[h.open ? 1 : 0];                                    // a roller door at the far end
-    box(xc - 3 * m, xc + 3 * m, 0, 5 * m, door, door + dz * 0.05 * m, '#7d868c');
-    for (let y = 0.25 * m; y < 5 * m; y += 0.25 * m) box(xc - 3 * m, xc + 3 * m, y, y + 0.03 * m, door, door + dz * 0.08 * m, '#9aa2a7');
-    // the roof: insulated panels on a pitch, two daylight strips down its length on each side
-    const th = 0.3 * m;
-    as('roof', () => prism([[x0 - T, H], [xc, H + RISE], [x1 + T, H], [x1 + T, H + th], [xc, H + RISE + th], [x0 - T, H + th]], z0 - T, z1 + T, ROOF));
-    const dx = -sun.x / sun.y, dzs = -sun.z / sun.y;                                           // where the sun through them lands
-    for (const [fa, fb] of [[0.3, 0.42], [0.58, 0.7]]) {
-      const xa = x0 + (x1 - x0) * fa, xb = x0 + (x1 - x0) * fb;
-      prism([[xa, yRoof(xa) - 0.02 * m], [xb, yRoof(xb) - 0.02 * m], [xb, yRoof(xb) - 0.08 * m], [xa, yRoof(xa) - 0.08 * m]],
-        z0 + 1 * m, z1 - 1 * m, '#fff5e4', false);
-      const y = (yRoof(xa) + yRoof(xb)) / 2;
-      for (let z = z0 + 1 * m; z < z1 - bay; z += bay)                                          // broken by the frames' shadows
-        box(xa + dx * y, xb + dx * y, F, F + 0.025 * m, z + dzs * y + 0.5 * m, z + bay + dzs * y - 0.5 * m, '#f2e4cc', false);
+    // pilasters every 10 m along the walls, a white unit (heater, speaker) high between each pair
+    const P = 10 * m, pd = 0.45 * m, pw = 0.8 * m;
+    for (const [xw, s] of [[x0, 1], [x1, -1]]) for (let z = z0 + P / 2; z < z1; z += P) {
+      box(xw, xw + s * pd, 0, H, z - pw / 2, z + pw / 2, PILASTER);
+      box(xw, xw + s * 0.35 * m, 6.2 * m, 6.9 * m, z + P / 2 - 0.35 * m, z + P / 2 + 0.35 * m, '#e8e8e4');
     }
-    // steel portal frames every bay: columns, rafters along the pitch, a tie with posts; high-bay lamps
-    const half = xc - x0, ang = Math.atan2(RISE, half), raf = Math.hypot(half, RISE);
-    for (let z = z0 + bay; z < z1 - 0.5 * m; z += bay) {
-      for (const x of [x0 + 0.2 * m, x1 - 0.2 * m]) box(x - 0.2 * m, x + 0.2 * m, 0, H, z - 0.15 * m, z + 0.15 * m, STEEL);
-      for (const s of [-1, 1])
-        add(new THREE.BoxGeometry(raf, 0.6 * m, 0.25 * m).rotateZ(-s * ang).translate(xc + s * half / 2, H + RISE / 2 - 0.35 * m, z), STEEL);
-      box(x0, x1, H - 0.15 * m, H, z - 0.08 * m, z + 0.08 * m, STEEL);
-      for (let x = x0 + half / 4; x < x1; x += half / 4)
-        if (yRoof(x) - H > 0.5 * m) box(x - 0.06 * m, x + 0.06 * m, H, yRoof(x) - 0.4 * m, z - 0.06 * m, z + 0.06 * m, STEEL);
-      if ((z - z0) / bay % 2 < 1) for (let x = x0 + 9 * m; x < x1 - 4 * m; x += 12 * m) {
-        box(x - 0.02 * m, x + 0.02 * m, H - 2 * m, H, z + bay / 2 - 0.02 * m, z + bay / 2 + 0.02 * m, '#2b2a28');
-        cyl(x, z + bay / 2, 0.35 * m, H - 2.3 * m, H - 2 * m, '#4a4f53', 10);
-        cyl(x, z + bay / 2, 0.3 * m, H - 2.32 * m, H - 2.3 * m, '#fff1d6', 10);
+    for (const zw of [far[h.open ? 1 : 0]]) for (let x = x0 + P / 2; x < x1; x += P) {
+      const dz = h.open ? 1 : -1;
+      box(x - pw / 2, x + pw / 2, 0, H, zw, zw + dz * pd, PILASTER);
+      box(x + P / 2 - 0.35 * m, x + P / 2 + 0.35 * m, 6.2 * m, 6.9 * m, zw, zw + dz * 0.35 * m, '#e8e8e4');
+    }
+    // a big grey service door in the far wall
+    const dz = h.open ? 1 : -1, door = far[h.open ? 1 : 0];
+    box(xc - 4 * m, xc + 4 * m, 0, 6 * m, door, door + dz * 0.06 * m, '#4b4f52');
+    for (let y = 0.3 * m; y < 6 * m; y += 0.3 * m) box(xc - 4 * m, xc + 4 * m, y, y + 0.03 * m, door, door + dz * 0.09 * m, '#5d6266');
+    // the ceiling: dark, on a grid of beams, a downlight in every field; trusses hanging in rows under it
+    as('roof', () => box(x0 - T, x1 + T, H, H + T, z0 - T, z1 + T, CEILING, false));
+    for (let z = z0 + bay; z < z1; z += bay) box(x0, x1, H - 0.5 * m, H, z - 0.12 * m, z + 0.12 * m, BEAM, false);
+    for (let x = x0 + bay; x < x1; x += bay) box(x - 0.12 * m, x + 0.12 * m, H - 0.55 * m, H, z0, z1, BEAM, false);
+    for (let z = z0 + bay / 2; z < z1; z += bay) for (let x = x0 + bay / 2; x < x1; x += bay)
+      cyl(x, z, 0.22 * m, H - 0.08 * m, H - 0.02 * m, '#ffffff', 8);
+    for (let z = z0 + 9 * m; z < z1 - 6 * m; z += 15 * m) {
+      box(x0 + 8 * m, x1 - 8 * m, H - 3.4 * m, H - 3 * m, z - 0.2 * m, z + 0.2 * m, TRUSS);
+      for (let x = x0 + 10 * m; x < x1 - 8 * m; x += 8 * m) {
+        box(x - 0.015 * m, x + 0.015 * m, H - 3 * m, H, z - 0.015 * m, z + 0.015 * m, '#2b2d30', false);   // its chain
+        box(x + 4 * m - 0.12 * m, x + 4 * m + 0.12 * m, H - 3.55 * m, H - 3.4 * m, z - 0.12 * m, z + 0.12 * m, '#ffffff', false);   // a spot on it
       }
     }
-  }
+    // the hall's number, large and white on the wall to the left as you come in
+    const num = numberPlane(String(4 + hi), 4.5 * m), at = h.open ? z1 - 20 * m : z0 + 20 * m;
+    num.position.set(h.open ? x0 + 0.06 * m : x1 - 0.06 * m, H - 2.6 * m, z0 + P * Math.round((at - z0) / P));   // between two pilasters, above the units
+    num.rotation.y = h.open ? Math.PI / 2 : -Math.PI / 2;
+    extras.push(num);
+  });
 
   // ── stands: blocks of two rows back to back, a stand as on the plan (about 3.6 m)
   for (const [px0, px1, py0, py1] of STANDS) {
@@ -235,5 +235,17 @@ export function createHalls(anisotropy = 8) {
     group.add(new THREE.Mesh(mergeGeometries(list), new THREE.MeshBasicMaterial({ vertexColors: true, map,
       color: new THREE.Color().setScalar(map ? 1.08 : 1), fog: false, toneMapped: false })));
   }
+  group.add(...extras);
   return group;
+}
+
+// a big white number on a transparent plane, size metres high (world units)
+function numberPlane(text, size) {
+  const cv = Object.assign(document.createElement('canvas'), { width: 256, height: 256 }), g = cv.getContext('2d');
+  g.fillStyle = '#fff'; g.font = '700 220px ui-sans-serif, Helvetica, Arial, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 128, 138);
+  const map = new THREE.CanvasTexture(cv);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Mesh(new THREE.PlaneGeometry(size, size),
+    new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, fog: false, toneMapped: false }));
 }
