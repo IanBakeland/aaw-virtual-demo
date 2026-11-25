@@ -39,7 +39,7 @@ export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
   scene.add(spot);
 
   // The card of an opened material: a small panel on the screen itself, beside the material (the page's
-  // cards don't show in VR). On the portal it goes on the nearest straight leg: flat, so it stays readable.
+  // cards don't show in VR). On the portal it goes on the LED wall on the material's side.
   const CW = 0.6 * k, CH = 0.75 * k;   // its size (world units)
   const cards = [0, 1].map(() => {
     const cv = Object.assign(document.createElement('canvas'), { width: 512, height: 640 });
@@ -185,7 +185,7 @@ export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
       const c = cards[i], m = c.m, clamp = THREE.MathUtils.clamp;
       if (!c.fresh) return;
       c.fresh = false;
-      if (n.surf === SURF.arch) {   // the leg on the material's side, at chest height, within the portal's depth
+      if (n.surf === SURF.arch) {   // the wall on the material's side, at chest height, within the portal's depth
         const { R, h, z, D } = ROOM.arch, s = Math.sign(n.pos.x) || 1;
         m.position.set(s * (R - 0.03 * k), clamp(1.4 * k, CH / 2, h - CH / 2), clamp(n.pos.z, z - D / 2 + CW / 2, z + D / 2 - CW / 2));
         m.lookAt(0, m.position.y, m.position.z);

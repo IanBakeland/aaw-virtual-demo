@@ -23,8 +23,10 @@ export const CFG = {
   // the screens in the corridor: 4 on Wall 2 (the exit wall), two in each half, a mirror the same size opposite each
   screenW: 5, screenH: 2.5, screenY: 0.3,   // width, height, bottom edge above the floor
   mirrorDim: 0.85,                          // how bright the screens look in the mirrors
-  // the portal (LED arch) at one end: grab a material on it and it builds itself out of that material
-  archR: 1.5, archLeg: 2, archDepth: 1.6, archFrame: 0.35,   // inner radius, height of the straight legs, depth, frame
+  foilDim: 0.6,                             // how bright the portal's LED walls look in its foil ceiling (foil reflects less than glass)
+  // the portal at one end (client meeting 02): a box tunnel of Matrix frames, LED walls left and right, a
+  // reflective foil as its ceiling. Grab a material on it and it builds itself out of that material.
+  portalW: 3, portalH: 2.5, portalDepth: 3, portalFrame: 0.12,   // inside width (not decided yet: 3 m assumed), height, depth, frame
   archEcho: 8,          // seconds it shows a material chosen on it or on the interactive screen (46 m away)
   // LED dashes in the floor along both sides of the zebra crossing (leds.js)
   ledDash: 0.5, ledGap: 0.5,  // metres: a dash, the gap to the next (in step with the zebra stripes)
@@ -39,7 +41,7 @@ export const CFG = {
   ledLightEvery: VR ? 10 : 2.5, ledLight: VR ? 5 : 3, ledLightRange: VR ? 7 : 4,   // real light from the dashes along the whole corridor: every so many m, intensity, range (m)
   // light thrown into the corridor by the screens and the portal, and bounced back off the floor
   screenLight: VR ? 0 : 4,   // each screen: an area light the size of the screen, in the colour it shows (0: none, VR)
-  portalLight: 5, portalRange: 6,   // the portal: a light inside the arch (range in m)
+  portalLight: 5, portalRange: 6,   // the portal: a light inside the tunnel (range in m)
   bounce: 0.9,          // light bouncing off the lit floor: lifts the curtains and the ceiling a little
   // material reveal on the corridor screens (reveal.js)
   revealRadius: 3,      // metres: two selections closer than this on a screen are the same one

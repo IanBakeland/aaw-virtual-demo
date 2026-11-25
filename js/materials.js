@@ -20,7 +20,7 @@ export const LC = {
 // Each category has a colour per theme (themes: see THEMES in config.js) and a material DNA: how its
 // particles behave. stiff = pull back into shape · fold = slow folding · flow = turbulence ·
 // size / alpha = particle size and opacity (glass: larger, see-through)
-// arch: how the portal builds itself out of it: [block length along the arch (m), rows across its depth]
+// arch: how the portal builds itself out of it: [block length along its LED walls (m), rows across its depth]
 //   (stone: big voussoirs, wood: long staves, metal: thin ribs, textile: a fine weave of short pieces)
 // bell: its sound from the station's speaker: partials [ratio, level] above the category's note, decay (s)
 //   (wood short and warm, metal long and bright, glass high)

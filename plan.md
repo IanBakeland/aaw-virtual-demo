@@ -183,6 +183,7 @@ Each milestone ends with: page loads, console clean, fps noted, screenshot check
 
 **Finish**
 - [x] **VR (2026-11-19)** — `js/xr.js`: Quest Browser via WebXR, head = camera, hand rays + pinch through `pickRay()`, pinch on the floor = teleport, card as a 3D panel, lighter `CFG.vr` profile (`?vr`). Verified with a simulated XR session in the browser and on a Quest 2 (runs, both hands tracked). 2026-11-19: 4 screens moved to the exit wall (mirrors opposite on Wall 1), VR cards on the screen / portal leg, `quest-mirror.sh`.
+- [x] **Portal → box tunnel (2026-11-25)** — the U-shaped arch replaced by the client's new portal: a box of Matrix frames, 3 × 2.5 × 3 m (width assumed), LED walls left and right with the same particle system, reflective foil ceiling (the LED walls mirrored on it, stencil 3). Verified in the browser: portal view, click opens a card and builds the portal, foil reflection from inside, walkable through it, console clean, 66 fps default / 107 fps `?n=256`. Not verified: on the Quest (foil reflection in VR), real pointer-lock walking through it.
 - [ ] **M9 Test + docs** — full checklist (§9), `README.md` update (run, controls, data replacement, limitations, next steps).
 
 Out of scope: projector calibration/mapping, real foot tracking, LiDAR/depth cameras, multi-PC setup, WebGPU, backends.

@@ -22,7 +22,7 @@ a hand model that follows your fingers (the WebXR generic hand, skin colour `CFG
 - **point + pinch** = press: the hand's pointing ray (the system's own, as in the Quest menus) goes through the same
   `pick()` as the mouse, within arm's reach (`CFG.reach`). Hold the pinch 1 s on a corridor screen to reveal a
   material (the ray brightens as it fills up); pinch on the interactive screen or the portal opens the card: a small
-  panel on the screen itself, beside the material; on the portal on its nearest straight leg (flat, so readable).
+  panel on the screen itself, beside the material; on the portal on the LED wall on the material's side.
 - **pinch on the floor, let go** = step there (a ring shows where; `CFG.teleportReach`, 8 m). You can also just walk
   in your play area.
 - Clicking *ENTER VR* also turns the sound on. Keys (E, T, R, …) still work from a keyboard on the page, not from
@@ -94,9 +94,12 @@ projectors and cameras along the whole corridor are too expensive):
   opens. Each dash burns bright (`ledCore`) with a soft pool of light on the concrete (`ledPool`, `ledPoolW`),
   and they cast real light in their current colour along the whole corridor (point lights every
   `ledLightEvery` m). They show in the mirrors.
-- **The portal** (an LED arch across one end, `ROOM.arch`): the particles live on its curved inside. The hand works
+- **The portal** (client meeting 02: a box tunnel of Matrix frames across one end, `ROOM.arch`; `portalW` 3 m
+  (width not decided yet), `portalH` 2.5 m, `portalDepth` 3 m): LED walls left and right, a reflective foil as
+  its ceiling. The particles live on both LED walls; the foil shows them mirrored (stencil 3, `foilDim`), so the
+  tunnel looks twice as high. The hand works
   here as on the interactive screen: pressing gathers the particles around it, clicking a material opens its
-  card and the particles settle into blocks of that material, like the stones of an arch (block length and rows
+  card and the particles settle into blocks of that material, like the stones of a wall (block length and rows
   per category: `arch` in `materials.js`), while the card is held and `archEcho` seconds after; the LED dashes
   near it take its colour. A material opened on the interactive screen shows here too. Walking through it, its
   chord sounds overhead. It no longer builds itself just because someone walks up.
