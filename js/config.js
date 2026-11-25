@@ -43,6 +43,7 @@ export const CFG = {
   revealRadius: 3,      // metres: two selections closer than this on a screen are the same one
   revealDwell: 1,       // seconds of holding before the screen changes
   revealIn: 2.2, revealHold: 15, revealOut: 2.2,   // seconds: transition in, showing after letting go, transition out
+  hallLight: '#fff0d6',   // the halls' daylight: a warm white (multiplies every lit surface there)
   hallH: 9, hallRise: 3,   // the exhibition halls at both ends (halls.js), warehouses: height at the eaves, rise to the ridge
   // as on the fair's floor plan: the interactive screen (7 × 3 m) against the stands in Hall North, the portal between
   // the green zones in Hall South; distance beyond the corridor's end (m)
