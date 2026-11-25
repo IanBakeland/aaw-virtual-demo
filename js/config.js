@@ -20,8 +20,8 @@ export const CFG = {
   houseLights: 0,                           // the tube lights during the event (share of ceilingIntensity): off; on in an emergency
   jointEvery: 6,                            // metres between the saw-cut joints across the floor
   zebraStripe: 0.5, zebraWidth: 2,          // the zebra crossing down the whole corridor: stripe width (= gap), width across
-  // the screens in the corridor: 4 on Wall 2 (the exit wall), two in each half, a mirror the same size opposite each
-  screenW: 5, screenH: 2.5, screenY: 0.3,   // width, height, bottom edge above the floor
+  // the screens in the corridor: two 85" TVs on Wall 2 (the exit wall), one in each half, a mirror the same size opposite each
+  screenW: 1.88, screenH: 1.06, screenY: 0.95,   // width, height (85" 16:9), bottom edge above the floor (centre at about 1.5 m)
   mirrorDim: 0.85,                          // how bright the screens look in the mirrors
   foilDim: 0.6,                             // how bright the portal's LED walls look in its foil ceiling (foil reflects less than glass)
   // the portal at one end (client meeting 02): a box tunnel of Matrix frames, LED walls left and right, a
@@ -30,11 +30,11 @@ export const CFG = {
   archEcho: 8,          // seconds it shows a material chosen on it or on the interactive screen (46 m away)
   // white LED lines in the floor along both sides of the zebra crossing (leds.js)
   ledInset: 0.3,              // metres between the zebra crossing's edge and the lines
-  ledBreak: 2.5,              // metres: the gap in both lines at the entrance (its width), the way in and across stays open
+  ledBreak: 2.5,              // metres: the gap in the line on the entrance side (its width), so the way in stays open
   ledGlow: 0.5,         // brightness of the white
-  ledCore: 2.2,         // brightness of a line itself: bright enough to burn white, as a real LED does
-  ledPool: 0.75, ledPoolW: 1.2,   // the pool of light on the floor around each line: strength, width (m)
-  ledLightEvery: VR ? 10 : 2.5, ledLight: VR ? 2.5 : 1.5, ledLightRange: VR ? 7 : 4,   // real light from the lines along the whole corridor: every so many m, intensity, range (m)
+  ledCore: 1.2,         // brightness of a line itself
+  ledPool: 0.35, ledPoolW: 1.2,   // the pool of light on the floor around each line: strength, width (m)
+  ledLightEvery: VR ? 10 : 2.5, ledLight: VR ? 1.4 : 0.8, ledLightRange: VR ? 7 : 4,   // real light from the lines along the whole corridor: every so many m, intensity, range (m)
   // light thrown into the corridor by the screens and the portal, and bounced back off the floor
   screenLight: VR ? 0 : 4,   // each screen: an area light the size of the screen, in the colour it shows (0: none, VR)
   portalLight: 5, portalRange: 6,   // the portal: a light inside the tunnel (range in m)

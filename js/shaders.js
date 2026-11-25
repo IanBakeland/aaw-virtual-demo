@@ -41,7 +41,7 @@ uniform float uTime;
 uniform vec3 uO1, uN1, uO2, uN2;   // walls: a point on it, normal into the room
 uniform vec3 uBox;                 // half-size of the room, centred above the middle of the floor
 uniform vec3 uEnd;                 // interactive screen: z, half-width, height
-uniform vec4 uScreen;              // corridor screens: |z| of the two centres in each half, half-width
+uniform vec4 uScreen;              // corridor screens: |z| of their centres (the same either side of the middle), half-width
 uniform vec2 uScreenY;             // their bottom, top
 uniform vec4 uArch;                // portal: z, half its inside width, its height, half its depth
 uniform vec4 uArchBuild;           // portal building itself: amount 0..1, category, block length, rows across the depth
@@ -272,7 +272,7 @@ void main(){
                             abs(P.y - (uScreenY.x + uScreenY.y) * 0.5) - (uScreenY.y - uScreenY.x) * 0.5);
   else if (w == 2.0) outside = max(max(-P.y, P.y - uArch.z), abs(P.z - uArch.x) - uArch.w);
   else outside = max(abs(P.x) - uEnd.y, abs(P.y - uEnd.z * 0.5) - uEnd.z * 0.5);
-  vAlpha *= 1.0 - smoothstep(0.0, 0.15, outside);
+  vAlpha *= 1.0 - smoothstep(0.0, 0.04, outside);   // (a screen has a hard edge)
   // in a wall mirror (uDim < 1) only the corridor screens are reflected: seen at a grazing angle the portal
   // and the interactive screen far away would otherwise pile up into a white blur (the reflection isn't
   // occluded by the curtains). In the portal's foil ceiling only its own LED walls.

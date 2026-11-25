@@ -5,8 +5,9 @@ import { ROOM } from './room.js';
 
 // ─── LED lines in the floor along the zebra crossing ────────────────────────
 // One long white LED strip, flush in the floor, along each side of the zebra crossing from the portal to the
-// interactive screen, with a soft pool of light on the concrete. Broken at the entrance, so the way in (and
-// across to the emergency exit) stays open. They show in the wall mirrors and cast real light.
+// interactive screen, with a soft pool of light on the concrete. The line on the entrance side (Wall 1) is
+// broken there, so the way in stays open; the one along the emergency exit runs through. They show in the
+// wall mirrors and cast real light.
 const vertexShader = /* glsl */`
 varying vec2 vUv;
 void main(){
@@ -27,11 +28,11 @@ export function createLeds() {
   const material = (gain, extra = {}, halo = 0) => new THREE.ShaderMaterial({ vertexShader, fragmentShader, ...extra,
     uniforms: { uGain: { value: gain * CFG.ledGlow }, uHalo: { value: halo } } });
 
-  // both lines, each in two pieces either side of the gap at the entrance
+  // the entrance side (x < 0) in two pieces either side of the gap, the exit side in one
   const x = (CFG.zebraWidth / 2 + CFG.ledInset) * k, gap = CFG.ledBreak / 2 * k;
   const z0 = ROOM.arch.z + ROOM.arch.D / 2 + CFG.zebraStripe * k, z1 = ROOM.zEnd - CFG.zebraStripe * k;
   const strips = [], halos = [];
-  for (const [a, b] of [[z0, -gap], [gap, z1]]) for (const s of [-1, 1]) {
+  for (const [s, a, b] of [[-1, z0, -gap], [-1, gap, z1], [1, z0, z1]]) {
     strips.push(new THREE.BoxGeometry(0.05 * k, 0.008 * k, b - a).translate(s * x, 0.004 * k, (a + b) / 2));
     halos.push(new THREE.PlaneGeometry(CFG.ledPoolW * k, b - a).rotateX(-Math.PI / 2).translate(s * x, 0.006 * k, (a + b) / 2));
   }
@@ -47,9 +48,8 @@ export function createLeds() {
   mirrored.scale.x = -1; mirrored.position.x = -2 * w; mirrored.renderOrder = 1;
   group.add(mirrored);
 
-  // Real light: white point lights over the zebra crossing every ledLightEvery metres (none over the gap)
+  // Real light: white point lights over the zebra crossing every ledLightEvery metres
   for (let z = z0; z <= z1; z += CFG.ledLightEvery * k) {
-    if (Math.abs(z) < gap) continue;
     const l = new THREE.PointLight(0xffffff, CFG.ledLight, CFG.ledLightRange * k, 2);
     l.position.set(0, 0.8 * k, z);   // high enough to spread evenly over the crossing, no hot spot
     group.add(l);

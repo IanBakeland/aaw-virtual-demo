@@ -62,7 +62,7 @@ quest-app/        builds the Quest app (APK) with Bubblewrap: build.sh, twa-mani
 js/hand.js        the visitor's procedural hand (own render pass)
 js/surfaces.js    procedural PBR textures: black plaster, ceiling panels, polished concrete
 js/reveal.js      material reveal on the corridor screens: slots for several visitors, transition, overlap
-js/leds.js        the white LED lines in the floor along the zebra crossing (broken at the entrance): real light, reflections
+js/leds.js        the white LED lines in the floor along the zebra crossing (broken at the entrance only): real light, reflections
 js/shapes.js      the material shapes (strata, truss, crystal, facade, weave, grain, growth)
 js/config.js      tuning values (CFG)
 js/shaders.js     GLSL: simulation + particle rendering
@@ -81,12 +81,13 @@ projectors and cameras along the whole corridor are too expensive):
 - **Free zones** for the emergency routes: both corridor ends, and the crossing in the middle between the
   entrance (Wall 1) and the **emergency exit** opposite it (Wall 2, behind a strip curtain, green EXIT sign).
   The **Plan** view shows them in green.
-- **Screens**: 4 on Wall 2, the exit wall (two in each half, 5 × 2.5 m, never in front of the exit), each
+- **Screens**: two 85" TVs on Wall 2, the exit wall (one in each half, 1.88 × 1.06 m, centre at about 1.5 m,
+  never in front of the exit), each
   with a **mirror** the same size opposite it on Wall 1 (real reflections of the particles and the LED lines).
   Holding on a screen for 1 s turns the whole screen into the nearest material (the Option C shapes).
 - **LED lines** (`leds.js`): one long white LED strip flush in the floor along each side of the zebra crossing
-  (`ledInset`), from the portal to the interactive screen, broken at the entrance (`ledBreak`, 2.5 m) so the way
-  in and across to the emergency exit stays open. They burn bright (`ledCore`) with a soft pool of light on the
+  (`ledInset`), from the portal to the interactive screen, the one on the entrance side broken there (`ledBreak`, 2.5 m) so the way
+  in stays open; the line along the emergency exit runs through. They burn bright (`ledCore`) with a soft pool of light on the
   concrete (`ledPool`, `ledPoolW`), cast real white light along the corridor (point lights every `ledLightEvery`
   m) and show in the mirrors.
 - **The portal** (client meeting 02: a box tunnel of Matrix frames across one end, `ROOM.arch`; `portalW` 3 m
@@ -193,7 +194,7 @@ How it fits in:
 | R | reset collective memory |
 | N | sound on/off (was S; S now walks) |
 | T | dark / light theme (`?theme=light` to start light) |
-| V | view: walk → overview → portal → screens half 1 → screens half 2 → interactive screen → plan (free zones in green) |
+| V | view: walk → overview → portal → screen half 1 → screen half 2 → interactive screen → plan (free zones in green) |
 | touchpad 2 fingers | other views: swipe to turn the camera around the view · pinch: zoom |
 | 0 | walking: back to the entrance · other views: reset the camera |
 | VR: point + pinch | press / hold 1 s to reveal / open a card, as with the mouse button |
