@@ -149,11 +149,12 @@ export function hallSurfaces(seed = 61) {
     let x = rnd() * H, y = rnd() * H, a = rnd() * 6.28;
     for (let s = 0; s < 160; s++) { a += (rnd() - 0.5) * 0.6; x += Math.cos(a); y += Math.sin(a); c[((y | 0) % H + H) % H * H + ((x | 0) % H + H) % H] -= 0.09; }
   }
-  // trapezoidal metal cladding (2 m): 6 ribs, crest light, its flanks darker, faint streaks running down
-  const streak = fbm(H, rnd, [[3, 1], [9, 0.5]]), metal = new Float32Array(H * H), P = H / 6;
+  // the halls' wall panels (4.5 m): large grey panels, a dark joint around each, each panel a shade different
+  const wall = new Float32Array(H * H), half = H / 2, wtone = Array.from({ length: 4 }, () => (rnd() - 0.5) * 0.07);
+  const smear = fbm(H, rnd, [[3, 1], [10, 0.4]]);
   for (let y = 0; y < H; y++) for (let x = 0; x < H; x++) {
-    const f = (x % P) / P, prof = f < 0.25 ? 1 : f < 0.35 ? 0.8 : f < 0.9 ? 0.93 : 0.86;
-    metal[y * H + x] = prof + streak[(y >> 4) * H + x] * 0.05 + (rnd() - 0.5) * 0.015;
+    const e = Math.min(x % half, half - x % half, y % half, half - y % half);
+    wall[y * H + x] = 0.93 + wtone[(y >= half) * 2 + (x >= half)] + smear[y * H + x] * 0.05 - (e < 2 ? 0.35 : e < 4 ? 0.08 : 0) + (rnd() - 0.5) * 0.015;
   }
   // roof underside (4 m): insulated sandwich panels 1 m wide, fine ribs, joints, each panel a little different
   const roof = new Float32Array(H * H), pw = H / 4, ptone = Array.from({ length: 4 }, () => (rnd() - 0.5) * 0.06);
@@ -168,6 +169,6 @@ export function hallSurfaces(seed = 61) {
   const panel = new Float32Array(H * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < H; x++)
     panel[y * H + x] = (x < 6 ? 0.72 + (x === 2 ? 0.2 : 0) : 0.97) + (rnd() - 0.5) * 0.015;
-  for (const a of [c, metal, roof, carpet, panel]) for (let i = 0; i < a.length; i++) a[i] = Math.min(1, a[i]);
-  return { concrete: greyMap(c), metal: greyMap(metal), roof: greyMap(roof), carpet: greyMap(carpet), panel: greyMap(panel) };
+  for (const a of [c, wall, roof, carpet, panel]) for (let i = 0; i < a.length; i++) a[i] = Math.min(1, a[i]);
+  return { concrete: greyMap(c), wall: greyMap(wall), roof: greyMap(roof), carpet: greyMap(carpet), panel: greyMap(panel) };
 }
