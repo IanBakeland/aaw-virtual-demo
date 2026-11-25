@@ -45,7 +45,7 @@ const LOUNGE = [262, 359, 473, 500, 612, 641, 766, 796].flatMap(x => [[x, 470], 
   .concat([[1501, 383], [1603, 383], [1501, 752], [1603, 752]]);
 const BOOTH = ['#c8553d', '#2f6690', '#3a7d44', '#e0a458', '#6c4f77', '#d9d4c7', '#1f2933', '#b33f62', '#4a90a4', '#8a9a5b'];
 const PRODUCT = ['#b98b5e', '#8c8279', '#d6d2c4', '#6e6a64', '#a8553a', '#c9c3b6', '#3d3b38', '#9fb4c7'];
-const WALL = '#6b7073', PILASTER = '#62676a', FLOOR = '#bdbab3', CEILING = '#2c2e31', BEAM = '#1d1f21', TRUSS = '#c4c7c9';
+const WALL = '#6b7073', PILASTER = '#62676a', FLOOR = '#bdbab3', CEILING = '#2c2e31', BEAM = '#1d1f21';
 
 // the halls' footprints (world units): South beyond the portal's end, North beyond the screen's (walk.js)
 export const HALLS = [
@@ -104,7 +104,7 @@ export function createHalls(anisotropy = 8) {
   };
 
   // ── the halls, as Kortrijk Xpo's halls 4 and 5 are (site photo): a flat dark ceiling on a grid of beams with
-  // light bars with spots and a few trusses hanging under it, grey panelled walls between pilasters with white units on
+  // light bars with spots hanging under it, grey panelled walls between pilasters with white units on
   // them, a big hall number, a concrete floor. Lit from above: floors and tops bright, walls darker upward.
   const T = 0.3 * m, w = ROOM.halfW, bay = 6 * m, F = -0.05 * m;   // F: top of the halls' floor
   HALLS.forEach((h, hi) => {
@@ -138,7 +138,7 @@ export function createHalls(anisotropy = 8) {
     box(xc - 4 * m, xc + 4 * m, 0, 6 * m, door, door + dz * 0.06 * m, '#4b4f52');
     for (let y = 0.3 * m; y < 6 * m; y += 0.3 * m) box(xc - 4 * m, xc + 4 * m, y, y + 0.03 * m, door, door + dz * 0.09 * m, '#5d6266');
     // the ceiling: dark, on a grid of beams; the light hangs under it: a light bar every bay with spots on it
-    // (the only lights, as on site), and a few heavier trusses
+    // (the only lights, as on site)
     as('roof', () => box(x0 - T, x1 + T, H, H + T, z0 - T, z1 + T, CEILING, false));
     for (let z = z0 + bay; z < z1; z += bay) box(x0, x1, H - 0.5 * m, H, z - 0.12 * m, z + 0.12 * m, BEAM, false);
     for (let x = x0 + bay; x < x1; x += bay) box(x - 0.12 * m, x + 0.12 * m, H - 0.55 * m, H, z0, z1, BEAM, false);
@@ -149,11 +149,6 @@ export function createHalls(anisotropy = 8) {
         box(x - 0.01 * m, x + 0.01 * m, y + 0.1 * m, H - 0.5 * m, z - 0.01 * m, z + 0.01 * m, '#26282b', false);   // its wires
       for (let x = x0 + 4.5 * m; x < x1 - 3 * m; x += 4.5 * m)
         box(x - 0.2 * m, x + 0.2 * m, y - 0.07 * m, y, z - 0.2 * m, z + 0.2 * m, '#ffffff', false);    // a spot
-    }
-    for (let z = z0 + 9 * m; z < z1 - 6 * m; z += 15 * m) {
-      box(x0 + 8 * m, x1 - 8 * m, H - 3.4 * m, H - 3 * m, z - 0.2 * m, z + 0.2 * m, TRUSS);
-      for (let x = x0 + 10 * m; x < x1 - 8 * m; x += 8 * m)
-        box(x - 0.015 * m, x + 0.015 * m, H - 3 * m, H, z - 0.015 * m, z + 0.015 * m, '#2b2d30', false);   // its chain
     }
     // the hall's number, large and white on the wall to the left as you come in
     const num = numberPlane(String(4 + hi), 4.5 * m), at = h.open ? z1 - 20 * m : z0 + 20 * m;
