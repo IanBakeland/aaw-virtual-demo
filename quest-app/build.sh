@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the Quest app (Data Web VR) with Meta's Bubblewrap: app-release-signed.apk in this folder.
 # Install on the Quest (USB, developer mode): adb install -r app-release-signed.apk → Library → Unknown Sources.
-# The app opens https://ianbakeland.com/data-web-aaw-vr/ (publish changes there: git push vr feature/vr-quest:main);
+# The app opens https://ianbakeland.com/data-web-aaw/ (publish changes there: git push origin HEAD:main);
 # rebuild only when the name, icon or version changes (bump appVersionCode in twa-manifest.json).
 set -e
 cd "$(dirname "$0")"
