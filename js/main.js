@@ -68,7 +68,7 @@ for (const st of ROOM.stations)
   shuffle([...CATEGORIES.keys()]).forEach((ci, i) => addCluster(SURF.wall2, ci, st.a0 + (st.a1 - st.a0) * (i + 0.5) / nCat, st.b0, st.b1 - st.b0));
 for (let ci = 0; ci < nCat; ci++) addCluster(SURF.endNear, ci, ROOM.endW * (ci + 0.5) / nCat, 0, ROOM.endH);
 // Twins: the portal carries the materials of the interactive screen, spread along its walls: what is opened
-// there glows in the portal, 46 m away. (A corridor screen's material is its own twin: the mirror opposite shows it.)
+// there glows in the portal, at the other end. (A corridor screen's material is its own twin: the mirror opposite shows it.)
 const TWIN = new Map([[SURF.endNear, SURF.arch]]);
 for (const n of nodes.slice()) {
   const surf = TWIN.get(n.surf), toArch = surf === SURF.arch;
@@ -361,7 +361,7 @@ function updateMemory(dt) {
 
 // ─── Selecting: pinch (or hold the mouse) near a material ───────────────────
 // On a corridor screen the whole screen turns into that material (reveal.js); its information is on the interactive screen, where selecting opens its card
-// (and the portal, 46 m away, builds itself out of it); the portal works the same way. One card per hand, so two people can read side by side.
+// (and the portal, at the other end, builds itself out of it); the portal works the same way. One card per hand, so two people can read side by side.
 const cards = hands.map(() => {
   const el = document.createElement('div');
   el.className = 'card';
@@ -444,7 +444,7 @@ function updateCards(dt) {
         h.cardX = hx; h.cardY = hy;
         openCard(i, best);
         chime(best.cat, best.pos);
-        portal.show(best.cat);                                    // the portal builds itself out of it (46 m away, or right here)
+        portal.show(best.cat);                                    // the portal builds itself out of it (at the other end, or right here)
       }
     } else if (!want && h.open) {
       h.open = false; h.node = null;

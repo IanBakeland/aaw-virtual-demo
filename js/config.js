@@ -8,7 +8,7 @@ export const CFG = {
   seed: 7,
   // room: the black corridor (see room.js), in metres
   gap: 4,               // distance between the walls
-  wallL: 40, wallH: 5,  // corridor length and height (height estimated from the site photo): the portal and the interactive screen stand 46 m apart (40 + 2 × endGap)
+  wallL: 40, wallH: 5,  // corridor length and height (height estimated from the site photo): the portal and the interactive screen stand in the halls beyond its ends (portalGap, endGap)
   entranceW: 2.5, entranceL: 6,   // side corridor joining the middle of Wall 1: width, length (plain walls)
   exitW: 2, doorH: 2.4, // emergency exit opposite the entrance (in Wall 2), behind a strip curtain: always free
   freeEnd: 3, freeMid: 1.5,   // kept free for the emergency routes: at both corridor ends, and around the entrance and exit
@@ -27,7 +27,7 @@ export const CFG = {
   // the portal at one end (client meeting 02): a box tunnel of Matrix frames, LED walls left and right, a
   // reflective foil as its ceiling. Grab a material on it and it builds itself out of that material.
   portalW: 3, portalH: 2.5, portalDepth: 3, portalFrame: 0.12,   // inside width (not decided yet: 3 m assumed), height, depth, frame
-  archEcho: 8,          // seconds it shows a material chosen on it or on the interactive screen (46 m away)
+  archEcho: 8,          // seconds it shows a material chosen on it or on the interactive screen (at the other end)
   // white LED lines in the floor along both sides of the zebra crossing (leds.js)
   ledInset: 0.3,              // metres between the zebra crossing's edge and the lines
   ledBreak: 2.5,              // metres: the gap in the line on the entrance side (its width), so the way in stays open
@@ -43,8 +43,10 @@ export const CFG = {
   revealRadius: 3,      // metres: two selections closer than this on a screen are the same one
   revealDwell: 1,       // seconds of holding before the screen changes
   revealIn: 2.2, revealHold: 15, revealOut: 2.2,   // seconds: transition in, showing after letting go, transition out
-  hallH: 10,           // the exhibition halls at both ends (halls.js): height under the roof
-  endGap: 3, endWallW: 7, endWallH: 3,   // the interactive screen across one open end (7 × 3 m) and the portal across the other: distance from the end, size
+  hallH: 9, hallRise: 3,   // the exhibition halls at both ends (halls.js), warehouses: height at the eaves, rise to the ridge
+  // as on the fair's floor plan: the interactive screen (7 × 3 m) against the stands in Hall North, the portal between
+  // the green zones in Hall South; distance beyond the corridor's end (m)
+  endGap: 9.4, portalGap: 28.3, endWallW: 7, endWallH: 3,
   unitsPerMetre: 2,     // world units per metre (particle tuning below is in world units)
   fov: 55,              // vertical field of view (degrees)
   fitMargin: 1.06,      // breathing room around the room when fitting the camera

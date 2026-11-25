@@ -6,7 +6,7 @@ import { plaster, panels, concrete, boxWorldUV } from './surfaces.js';
 // ─── The room: a black corridor between a portal and an interactive screen ──
 // The architect dresses the corridor all in black: nothing is projected on it. The material web lives on
 // two 85" TVs on Wall 2 (the exit wall), one in each half, each with a mirror opposite it on Wall 1, on the
-// LED portal across one open end and on the interactive screen across the other, 46 m apart. In the
+// LED portal in the hall beyond one end and on the interactive screen in the hall beyond the other. In the
 // middle the entrance (Wall 1) and the emergency exit opposite it (Wall 2, behind a strip curtain) stay
 // free, and so do both corridor ends.
 // Each flat surface: origin o, in-surface axes u (along) and v (up / across), normal n into the room,
@@ -18,7 +18,7 @@ export const ROOM = {
   entW: CFG.entranceW * k, entL: CFG.entranceL * k,     // entrance: an opening in the middle of Wall 1 (at z = 0)
   exitW: CFG.exitW * k, doorH: CFG.doorH * k,           // emergency exit: an opening in the middle of Wall 2
   endGap: CFG.endGap * k, endW: CFG.endWallW * k, endH: CFG.endWallH * k,   // the interactive screen's size
-  zEnd: (CFG.wallL / 2 + CFG.endGap) * k,               // z of the interactive screen (+) and the portal (−)
+  zEnd: (CFG.wallL / 2 + CFG.endGap) * k,               // z of the interactive screen (the portal: ROOM.arch.z)
   refDist: 1, farDepth: 1,                               // set by fitCamera
 };
 // The screens: one TV in each half of Wall 2, halfway along what is left between the free zones (never in
@@ -34,7 +34,7 @@ export const stationAt = z => ROOM.stations.reduce((a, b) => Math.abs(b.z - z) <
 // The portal (ROOM.arch, named after its first shape): a box tunnel across the corridor's end. Its LED
 // surface runs up the left wall and, past the foil ceiling, down the right one: a = distance along that
 // profile (0 at the left foot), b = depth (0 at the corridor side). R = half the inside width, h = height.
-ROOM.arch = { z: -ROOM.zEnd, R: CFG.portalW / 2 * k, h: CFG.portalH * k, D: CFG.portalDepth * k, frame: CFG.portalFrame * k };
+ROOM.arch = { z: -(CFG.wallL / 2 + CFG.portalGap) * k, R: CFG.portalW / 2 * k, h: CFG.portalH * k, D: CFG.portalDepth * k, frame: CFG.portalFrame * k };
 ROOM.arch.L = 2 * ROOM.arch.h;   // length of the profile
 export function archPoint(s, z, out = new THREE.Vector3(), r = ROOM.arch.R) {
   const { h } = ROOM.arch;
@@ -142,12 +142,12 @@ export function fitCamera(aspect) {
   w.refDist = ROOM.G * 1.4;                              // up close the walls still read as surfaces
   w.farDepth = ROOM.W;
   const o = VIEWS.find(v => v.overview);
-  o.pos.set(0, ROOM.H * 0.6, ROOM.front + ROOM.endGap * 0.5);
+  o.pos.set(0, ROOM.H * 0.6, ROOM.front + 1.5 * k);
   o.target.set(0, ROOM.H * 0.45, ROOM.front - ROOM.G * 3);
   o.refDist = ROOM.G;                                    // particles at the corridor's width away keep their size
-  o.farDepth = o.pos.z + ROOM.zEnd;
+  o.farDepth = o.pos.z - ROOM.arch.z;
   const a = VIEWS.find(v => v.portal), top = ROOM.arch.h;   // from the corridor's end, at eye height
-  a.pos.set(0, CFG.eyeHeight * k, -ROOM.front + 3 * k);
+  a.pos.set(0, CFG.eyeHeight * k, ROOM.arch.z + ROOM.arch.D / 2 + 8 * k);
   a.target.set(0, top * 0.55, ROOM.arch.z);
   a.refDist = a.pos.distanceTo(a.target); a.farDepth = a.refDist + ROOM.arch.D * 4;
   const p = VIEWS.find(v => v.plan), zEnd = ROOM.zEnd, xMin = -ROOM.halfW - ROOM.entL;
