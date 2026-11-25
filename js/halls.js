@@ -142,7 +142,7 @@ export function createHalls(anisotropy = 8) {
     for (let z = z0 + bay; z < z1; z += bay) box(x0, x1, H - 0.5 * m, H, z - 0.12 * m, z + 0.12 * m, BEAM, false);
     for (let x = x0 + bay; x < x1; x += bay) box(x - 0.12 * m, x + 0.12 * m, H - 0.55 * m, H, z0, z1, BEAM, false);
     for (let z = z0 + bay / 2; z < z1; z += bay) for (let x = x0 + bay / 2; x < x1; x += bay)
-      cyl(x, z, 0.22 * m, H - 0.08 * m, H - 0.02 * m, '#ffffff', 8);
+      box(x - 0.25 * m, x + 0.25 * m, H - 0.08 * m, H - 0.02 * m, z - 0.25 * m, z + 0.25 * m, '#ffffff', false);   // unshaded: it's the light
     for (let z = z0 + 9 * m; z < z1 - 6 * m; z += 15 * m) {
       box(x0 + 8 * m, x1 - 8 * m, H - 3.4 * m, H - 3 * m, z - 0.2 * m, z + 0.2 * m, TRUSS);
       for (let x = x0 + 10 * m; x < x1 - 8 * m; x += 8 * m) {
@@ -171,10 +171,11 @@ export function createHalls(anisotropy = 8) {
       const rug = c.set(col).lerp(new THREE.Color('#8a877f'), 0.55).getStyle();
       as('carpet', () => B(a0, a1, ...V(0, 1), 0, 0.03 * m, rug));                         // carpet
       as('panel', () => {                                                                      // side walls
-        B(a0, a0 + 0.06 * m, ...V(0, 0.75), 0, 2.5 * m, '#f2f0eb');
-        if (i === count - 1) B(a1 - 0.06 * m, a1, ...V(0, 0.75), 0, 2.5 * m, '#f2f0eb');
+        B(a0, a0 + 0.06 * m, ...V(0, 0.75), 0.03 * m, 2.5 * m, '#f2f0eb');                     // (standing on the carpet)
+        if (i === count - 1) B(a1 - 0.06 * m, a1, ...V(0, 0.75), 0.03 * m, 2.5 * m, '#f2f0eb');
       });
-      B(a0, a1, ...V(0.02, 0.1), 2.2 * m, 2.6 * m, col);                                       // name band (no names)
+      // name band (no names), between the side walls so its ends never share their plane
+      B(a0 + 0.065 * m, i === count - 1 ? a1 - 0.065 * m : a1, ...V(0.02, 0.1), 2.2 * m, 2.6 * m, col);
       B(a0 + 0.3 * m, a0 + 1.3 * m, ...V(0.72, 0.9), 0, 1.05 * m, rnd() < 0.5 ? '#f7f6f2' : col);   // counter
       for (let p = 0, np = 1 + (rnd() * 3 | 0); p < np; p++) {                                 // material samples on show
         const a = a0 + 0.4 * m + rnd() * Math.max(0, su - 1.4 * m), tall = 0.8 + rnd() * 1.2;
