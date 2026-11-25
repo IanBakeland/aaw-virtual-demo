@@ -55,6 +55,7 @@ export const HALLS = [
 export function createHalls() {
   const H = CFG.hallH * k, RISE = CFG.hallRise * k, m = k, parts = [];
   const sun = new THREE.Vector3(0.35, 1, 0.5).normalize(), c = new THREE.Color(), n = new THREE.Vector3();
+  const warm = new THREE.Color(CFG.hallLight);   // the colour of the daylight: a warm white
   // baked daylight: faces toward the sun brighter, the rest lit by the bright hall around them
   const add = (geo, col, lit = true) => {
     geo = geo.index ? geo.toNonIndexed() : geo;
@@ -62,7 +63,9 @@ export function createHalls() {
     const nr = geo.attributes.normal, cols = new Float32Array(nr.count * 3);
     for (let i = 0; i < nr.count; i++) {
       const f = lit ? 0.64 + 0.36 * Math.max(0, n.fromBufferAttribute(nr, i).dot(sun)) : 1;
-      c.set(col).multiplyScalar(f).toArray(cols, i * 3);
+      c.set(col).multiplyScalar(f);
+      if (lit) c.multiply(warm);
+      c.toArray(cols, i * 3);
     }
     parts.push(geo.setAttribute('color', new THREE.BufferAttribute(cols, 3)));
   };
@@ -124,10 +127,10 @@ export function createHalls() {
     for (const [fa, fb] of [[0.3, 0.42], [0.58, 0.7]]) {
       const xa = x0 + (x1 - x0) * fa, xb = x0 + (x1 - x0) * fb;
       prism([[xa, yRoof(xa) - 0.02 * m], [xb, yRoof(xb) - 0.02 * m], [xb, yRoof(xb) - 0.08 * m], [xa, yRoof(xa) - 0.08 * m]],
-        z0 + 1 * m, z1 - 1 * m, '#f6f8fa', false);
+        z0 + 1 * m, z1 - 1 * m, '#fff5e4', false);
       const y = (yRoof(xa) + yRoof(xb)) / 2;
       for (let z = z0 + 1 * m; z < z1 - bay; z += bay)                                          // broken by the frames' shadows
-        box(xa + dx * y, xb + dx * y, F, F + 0.025 * m, z + dzs * y + 0.5 * m, z + bay + dzs * y - 0.5 * m, '#e9e6df', false);
+        box(xa + dx * y, xb + dx * y, F, F + 0.025 * m, z + dzs * y + 0.5 * m, z + bay + dzs * y - 0.5 * m, '#f2e4cc', false);
     }
     // steel portal frames every bay: columns, rafters along the pitch, a tie with posts; high-bay lamps
     const half = xc - x0, ang = Math.atan2(RISE, half), raf = Math.hypot(half, RISE);
@@ -141,7 +144,7 @@ export function createHalls() {
       if ((z - z0) / bay % 2 < 1) for (let x = x0 + 9 * m; x < x1 - 4 * m; x += 12 * m) {
         box(x - 0.02 * m, x + 0.02 * m, H - 2 * m, H, z + bay / 2 - 0.02 * m, z + bay / 2 + 0.02 * m, '#2b2a28');
         cyl(x, z + bay / 2, 0.35 * m, H - 2.3 * m, H - 2 * m, '#4a4f53', 10);
-        cyl(x, z + bay / 2, 0.3 * m, H - 2.32 * m, H - 2.3 * m, '#fbfaf6', 10);
+        cyl(x, z + bay / 2, 0.3 * m, H - 2.32 * m, H - 2.3 * m, '#fff1d6', 10);
       }
     }
   }
