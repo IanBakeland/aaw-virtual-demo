@@ -73,7 +73,8 @@ export function createHalls() {
   const ring = (x, z, r, y1, col, a0 = 0, a1 = 2 * Math.PI, seg = 24, t = 0.12 * m) => {   // a wall around a circle
     for (let i = 0; i < seg; i++) {
       const a = a0 + (a1 - a0) * (i + 0.5) / seg, len = 2 * r * Math.sin((a1 - a0) / seg / 2) + 0.02 * m;
-      add(new THREE.BoxGeometry(t, y1, len).rotateY(-a).translate(x + r * Math.cos(a), y1 / 2, z + r * Math.sin(a)), col);
+      const y = y1 + (i % 2) * 0.01 * m;   // overlapping neighbours: tops 1 cm apart, never in one plane
+      add(new THREE.BoxGeometry(t, y, len).rotateY(-a).translate(x + r * Math.cos(a), y / 2, z + r * Math.sin(a)), col);
     }
   };
   // a profile in the x-y plane (points [x, y]), extruded along z from z0 to z1; holes as more point lists
@@ -92,13 +93,15 @@ export function createHalls() {
   };
 
   // ── the warehouses: concrete floor with joints, cladding on a plinth, pitched roof on steel portal frames
-  const T = 0.3 * m, w = ROOM.halfW, bay = 6 * m;
+  const T = 0.3 * m, w = ROOM.halfW, bay = 6 * m, F = -0.05 * m;   // F: top of the halls' floor
   for (const h of HALLS) {
     const { x0, x1, z0, z1 } = h, xc = (x0 + x1) / 2, L = z1 - z0;
     const yRoof = x => H + RISE * (1 - Math.abs(x - xc) / (xc - x0));   // underside of the roof at x
-    box(x0, x1, -0.3 * m, -0.04 * m, z0, z1, FLOOR);                                           // floor (just under the corridor's)
-    for (let z = z0 + bay; z < z1; z += bay) box(x0, x1, -0.04 * m, -0.035 * m, z - 0.02 * m, z + 0.02 * m, '#8f8c85', false);
-    for (let x = x0 + bay; x < x1; x += bay) box(x - 0.02 * m, x + 0.02 * m, -0.04 * m, -0.035 * m, z0, z1, '#8f8c85', false);
+    // the floor, 5 cm under the corridor's, and what lies on it in layers 1 cm apart, never in the same plane
+    // (far off, depth is only about a centimetre precise: shared planes would flicker)
+    box(x0, x1, -0.3 * m, F, z0, z1, FLOOR);
+    for (let z = z0 + bay; z < z1; z += bay) box(x0, x1, F, F + 0.01 * m, z - 0.02 * m, z + 0.02 * m, '#8f8c85', false);   // saw cuts
+    for (let x = x0 + bay; x < x1; x += bay) box(x - 0.02 * m, x + 0.02 * m, F, F + 0.015 * m, z0, z1, '#8f8c85', false);
     // long walls: ribbed metal cladding over a concrete plinth
     for (const [xa, xb, s] of [[x0 - T, x0, 1], [x1, x1 + T, -1]]) {
       box(xa, xb, 0, H, z0, z1, CLAD);
@@ -108,7 +111,7 @@ export function createHalls() {
     }
     // gable ends; the one at the corridor has an opening its size
     const gable = [[x0 - T, 0], [x1 + T, 0], [x1 + T, H], [xc, H + RISE], [x0 - T, H]];
-    const far = h.open ? [z0 - T, z0] : [z1, z1 + T], near = h.open ? [z1, z1 + T] : [z0 - T, z0];
+    const far = h.open ? [z0 - T, z0] : [z1, z1 + T], near = h.open ? [z1 - T, z1] : [z0, z0 + T];   // both on the hall's side
     prism(gable, ...far, CLAD);
     prism(gable, ...near, CLAD, true, [[-w, 0.01], [w, 0.01], [w, ROOM.H], [-w, ROOM.H]]);
     const dz = h.open ? 1 : -1, door = far[h.open ? 1 : 0];                                    // a roller door at the far end
@@ -124,7 +127,7 @@ export function createHalls() {
         z0 + 1 * m, z1 - 1 * m, '#f6f8fa', false);
       const y = (yRoof(xa) + yRoof(xb)) / 2;
       for (let z = z0 + 1 * m; z < z1 - bay; z += bay)                                          // broken by the frames' shadows
-        box(xa + dx * y, xb + dx * y, -0.034 * m, -0.025 * m, z + dzs * y + 0.5 * m, z + bay + dzs * y - 0.5 * m, '#e9e6df', false);
+        box(xa + dx * y, xb + dx * y, F, F + 0.025 * m, z + dzs * y + 0.5 * m, z + bay + dzs * y - 0.5 * m, '#e9e6df', false);
     }
     // steel portal frames every bay: columns, rafters along the pitch, a tie with posts; high-bay lamps
     const half = xc - x0, ang = Math.atan2(RISE, half), raf = Math.hypot(half, RISE);
@@ -208,7 +211,7 @@ export function createHalls() {
   // to the interactive screen)
   const sw = CFG.zebraStripe * m, zw = CFG.zebraWidth * m;
   for (const [a, b] of [[Z(245), Z(505)], [Z(1655), Z(1770)]])
-    for (let z = a; z + sw <= b; z += 2 * sw) box(-zw / 2, zw / 2, -0.04 * m, -0.015 * m, z, z + sw, '#f4f2ec', false);
+    for (let z = a; z + sw <= b; z += 2 * sw) box(-zw / 2, zw / 2, -0.05 * m, -0.015 * m, z, z + sw, '#f4f2ec', false);
 
   return new THREE.Mesh(mergeGeometries(parts), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, toneMapped: false }));
 }

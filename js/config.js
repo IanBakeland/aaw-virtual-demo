@@ -49,6 +49,7 @@ export const CFG = {
   endGap: 9.4, portalGap: 28.3, endWallW: 7, endWallH: 3,
   unitsPerMetre: 2,     // world units per metre (particle tuning below is in world units)
   fov: 55,              // vertical field of view (degrees)
+  near: 0.125,          // metres: the camera's near plane (larger = more precise depth far off, the halls; < bodyRadius)
   fitMargin: 1.06,      // breathing room around the room when fitting the camera
   hoverLift: 0.3,       // mouse/hand sits this far off the surface it points at
   // walking through the space in first person (walk.js), in metres unless noted
