@@ -60,7 +60,7 @@ export function surfacePoint(s, a, b, d = 0, out = new THREE.Vector3()) {
   return out.copy(s.o).addScaledVector(s.u, a).addScaledVector(s.v, b).addScaledVector(s.n, d);
 }
 
-export const camera = new THREE.PerspectiveCamera(CFG.fov, 1, 0.1, 1000);
+export const camera = new THREE.PerspectiveCamera(CFG.fov, 1, CFG.near * k, 1000);
 
 // Screen point (NDC) → the nearest screen it meets (or the portal's LED walls), lifted off it; null when it
 // lands anywhere else (the black walls, the floor, the openings).
