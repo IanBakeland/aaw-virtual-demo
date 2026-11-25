@@ -50,7 +50,7 @@ const walking = () => !!VIEWS[view.i].walk;
 // ─── The web: materials as clouds on the screens, links as filaments ────────
 // Every corridor screen carries all 7 categories, in its own shuffled order; the interactive screen
 // carries one full set. Each material spot keeps its surface coordinates (a along, b up) as well as its
-// position, so the curved portal works the same way as the flat screens.
+// position, so the portal's two walls work the same way as the flat screens.
 CATEGORIES.forEach(c => { c.col = new THREE.Color(); });   // set per theme in applyTheme
 function addCluster(surf, ci, cu, b0, h) {   // all materials of category ci around spot cu on a screen from b0, h high
   const cv = b0 + h * (0.5 + (rand() - 0.5) * 0.3);
@@ -65,7 +65,7 @@ const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rand()
 for (const st of ROOM.stations)
   shuffle([...CATEGORIES.keys()]).forEach((ci, i) => addCluster(SURF.wall2, ci, st.a0 + (st.a1 - st.a0) * (i + 0.5) / nCat, st.b0, st.b1 - st.b0));
 for (let ci = 0; ci < nCat; ci++) addCluster(SURF.endNear, ci, ROOM.endW * (ci + 0.5) / nCat, 0, ROOM.endH);
-// Twins: the portal carries the materials of the interactive screen, spread along its arch: what is opened
+// Twins: the portal carries the materials of the interactive screen, spread along its walls: what is opened
 // there glows in the portal, 46 m away. (A corridor screen's material is its own twin: the mirror opposite shows it.)
 const TWIN = new Map([[SURF.endNear, SURF.arch]]);
 for (const n of nodes.slice()) {
@@ -182,7 +182,7 @@ const pointsMat = new THREE.ShaderMaterial({ ...pointsParams, depthTest: true, u
   tNodes: { value: nodeTex }, uNodes: { value: nodes.length },
   uRefDist: { value: 1 }, uFog: { value: new THREE.Vector2() },
   uWallAlpha: { value: new THREE.Vector4(1, 1, 1, 1) },   // Wall 1, Wall 2, portal, interactive screen: faded out when viewing another straight on
-  uDim: { value: 1 }, uCalm: { value: 0 },
+  uDim: { value: 1 }, uFoil: { value: 0 }, uCalm: { value: 0 },
   uShadow: { value: new THREE.Color() }, uLight: { value: new THREE.Color() },   // set per theme in applyTheme
   uShadowMix: { value: 0.3 }, uBoost: { value: 1.15 },
 } });
@@ -193,12 +193,13 @@ scene.add(points);
 
 // ─── Mirrors ────────────────────────────────────────────────────────────────
 // The floor is plain matte concrete: no reflection. The mirrors on Wall 1, opposite the screens: the
-// particles mirrored across Wall 1, drawn where its mirrors are (stencil 2).
-for (const [ref, x] of [[2, -2 * ROOM.halfW]]) {
+// particles mirrored across Wall 1, drawn where its mirrors are (stencil 2). The portal's foil ceiling: its
+// LED walls mirrored across the ceiling, drawn on the foil (stencil 3), so the tunnel looks twice as high.
+for (const [ref, axis, at, dim, foil] of [[2, 'x', -2 * ROOM.halfW, CFG.mirrorDim, 0], [3, 'y', 2 * ROOM.arch.h, CFG.foilDim, 1]]) {
   const m = new THREE.Points(geo, new THREE.ShaderMaterial({ ...pointsParams,
-    uniforms: { ...pointsMat.uniforms, uDim: { value: CFG.mirrorDim } },
+    uniforms: { ...pointsMat.uniforms, uDim: { value: dim }, uFoil: { value: foil } },
     stencilWrite: true, stencilRef: ref, stencilFunc: THREE.EqualStencilFunc }));
-  m.scale.x = -1; m.position.x = x;
+  m.scale[axis] = -1; m.position[axis] = at;
   m.frustumCulled = false;
   m.renderOrder = 1;
   scene.add(m);
@@ -465,10 +466,10 @@ function updateCards(dt) {
   });
 }
 
-// ─── The portal: an LED arch that builds itself out of a material ────────────
+// ─── The portal: an LED tunnel that builds itself out of a material ──────────
 // Idle, the material web drifts over it (the twins of the interactive screen's materials). A material chosen
 // on it (grabbed by the hand, updateCards) or on the interactive screen makes the particles settle into blocks
-// of that material, like the stones of an arch (materials.js: arch = block length, rows), and the LED dashes
+// of that material, like the stones of a wall (materials.js: arch = block length, rows), and the LED dashes
 // near it take its colour; walking through it, its chord sounds overhead.
 const tmpSound = new THREE.Vector3();
 const portal = {
@@ -479,7 +480,7 @@ const portal = {
     const want = time < this.echoUntil ? 1 : 0;   // only a chosen material builds it (here or on the interactive screen)
     this.build += (want - this.build) * (1 - Math.exp(-dt * (want ? 0.9 : 0.5)));
     const side = Math.sign(p.z - arch.z) || 1;   // walking through it, either way
-    if (walking() && side !== this.side && Math.abs(p.x) < arch.R) chime(this.cat, tmpSound.set(0, arch.h + arch.R, arch.z), 1.6);
+    if (walking() && side !== this.side && Math.abs(p.x) < arch.R) chime(this.cat, tmpSound.set(0, arch.h, arch.z), 1.6);
     this.side = side;
     const [len, rows] = CATEGORIES[this.cat].arch;
     vu.uArchBuild.value.set(this.build, this.cat, len * k, rows);
@@ -523,7 +524,7 @@ for (const st of ROOM.stations) for (const [side, wall] of [[1, SURF.wall2]])
   screenLight(side * (ROOM.halfW - 0.02), ROOM.screen.y + ROOM.screen.h / 2, st.z, ROOM.screen.w, ROOM.screen.h, st.z, wall, st);
 screenLight(0, ROOM.endH / 2, ROOM.zEnd - 0.02, ROOM.endW, ROOM.endH, 0, SURF.endNear);
 const portalLight = new THREE.PointLight(0xffffff, CFG.portalLight, CFG.portalRange * CFG.unitsPerMetre, 2);
-portalLight.position.set(0, ROOM.arch.h, ROOM.arch.z);
+portalLight.position.set(0, ROOM.arch.h * 0.6, ROOM.arch.z);
 const bounce = new THREE.HemisphereLight(0x000000, 0xffffff, CFG.bounce);
 scene.add(portalLight, bounce);
 function updateScreenLight() {
@@ -600,7 +601,7 @@ function drawOverlay() {
     octx.fillText(r.node.name.toUpperCase(), x, y);
   }
   if (portal.build > 0.05) {   // the portal's material, small, above it
-    const [x, y, ahead] = toScreen(tmpScreen.set(0, ROOM.arch.h + ROOM.arch.R + ROOM.arch.frame + 0.3 * CFG.unitsPerMetre, ROOM.arch.z));
+    const [x, y, ahead] = toScreen(tmpScreen.set(0, ROOM.arch.h + ROOM.arch.frame + 0.3 * CFG.unitsPerMetre, ROOM.arch.z));
     if (ahead) {
       octx.fillStyle = `rgba(${THEMES[CFG.theme].ink},${0.75 * portal.build})`;
       octx.fillText(CATEGORIES[portal.cat].name.toUpperCase(), x, y);

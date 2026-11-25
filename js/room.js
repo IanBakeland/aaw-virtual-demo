@@ -10,7 +10,7 @@ import { plaster, panels, concrete, boxWorldUV } from './surfaces.js';
 // middle the entrance (Wall 1) and the emergency exit opposite it (Wall 2, behind a strip curtain) stay
 // free, and so do both corridor ends.
 // Each flat surface: origin o, in-surface axes u (along) and v (up / across), normal n into the room,
-// so a point on it is o + u·a + v·b + n·d. The portal is curved: it has its own point(a, b).
+// so a point on it is o + u·a + v·b + n·d. The portal has two walls: it has its own point(a, b).
 const k = CFG.unitsPerMetre;
 export const ROOM = {
   W: CFG.wallL * k, H: CFG.wallH * k, G: CFG.gap * k,   // wall length, wall height, distance between the walls
@@ -31,16 +31,14 @@ ROOM.stations = [[-1, 0.75], [-1, 0.25], [1, 0.25], [1, 0.75]].map(([s, q]) => {
     b0: ROOM.screen.y, b1: ROOM.screen.y + ROOM.screen.h };
 });
 export const stationAt = z => ROOM.stations.reduce((a, b) => Math.abs(b.z - z) < Math.abs(a.z - z) ? b : a);
-// The portal: a U-shaped LED arch facing down the corridor. Its LED surface runs up one leg, over the top
-// and down the other: a = distance along that profile (0 at the left foot), b = depth (0 at the corridor side)
-ROOM.arch = { z: -ROOM.zEnd, R: CFG.archR * k, h: CFG.archLeg * k, D: CFG.archDepth * k, frame: CFG.archFrame * k };
-ROOM.arch.L = 2 * ROOM.arch.h + Math.PI * ROOM.arch.R;   // length of the profile
+// The portal (ROOM.arch, named after its first shape): a box tunnel across the corridor's end. Its LED
+// surface runs up the left wall and, past the foil ceiling, down the right one: a = distance along that
+// profile (0 at the left foot), b = depth (0 at the corridor side). R = half the inside width, h = height.
+ROOM.arch = { z: -ROOM.zEnd, R: CFG.portalW / 2 * k, h: CFG.portalH * k, D: CFG.portalDepth * k, frame: CFG.portalFrame * k };
+ROOM.arch.L = 2 * ROOM.arch.h;   // length of the profile
 export function archPoint(s, z, out = new THREE.Vector3(), r = ROOM.arch.R) {
-  const { R, h } = ROOM.arch;
-  if (s < h) return out.set(-r, s, z);
-  if (s > h + Math.PI * R) return out.set(r, 2 * h + Math.PI * R - s, z);
-  const th = Math.PI - (s - h) / R;
-  return out.set(r * Math.cos(th), h + r * Math.sin(th), z);
+  const { h } = ROOM.arch;
+  return s < h ? out.set(-r, s, z) : out.set(r, 2 * h - s, z);
 }
 
 // contains(p): whether a point on the surface's plane is actually on a screen (for picking)
@@ -64,13 +62,12 @@ export function surfacePoint(s, a, b, d = 0, out = new THREE.Vector3()) {
 
 export const camera = new THREE.PerspectiveCamera(CFG.fov, 1, 0.1, 1000);
 
-// Screen point (NDC) → the nearest screen it meets (or the portal's inside), lifted off it; null when it
+// Screen point (NDC) → the nearest screen it meets (or the portal's LED walls), lifted off it; null when it
 // lands anywhere else (the black walls, the floor, the openings).
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), hit = new THREE.Vector3();
 const hitN = new THREE.Vector3(), arcN = new THREE.Vector3(), tp = new THREE.Vector3();
-// The ray against the portal's LED surface (its inside: the legs at x = ±R, the half circle over them,
-// within its depth), seen from the passage side only. Returns the distance (Infinity: missed), the point
-// and the normal into the passage.
+// The ray against the portal's LED walls (x = ±R, up to its ceiling, within its depth), seen from the
+// passage side only. Returns the distance (Infinity: missed), the point and the normal into the passage.
 function hitArch(r, out, n) {
   const { R, h, z, D } = ROOM.arch, o = r.origin, d = r.direction;
   let best = Infinity;
@@ -80,14 +77,9 @@ function hitArch(r, out, n) {
     if (Math.abs(tp.z - z) > D / 2 || d.x * nx + d.y * ny >= 0) return;   // outside its depth, or its back
     best = t; out.copy(tp); n.set(nx, ny, 0);
   };
-  for (const s of [-1, 1]) if (Math.abs(d.x) > 1e-6) {               // the legs
+  for (const s of [-1, 1]) if (Math.abs(d.x) > 1e-6) {
     const t = (s * R - o.x) / d.x, y = o.y + d.y * t;
     if (y >= 0 && y <= h) take(t, -s, 0);
-  }
-  const a = d.x * d.x + d.y * d.y, b = o.x * d.x + (o.y - h) * d.y, c = o.x * o.x + (o.y - h) ** 2 - R * R;
-  if (a > 1e-9 && b * b - a * c >= 0) for (const sg of [-1, 1]) {      // the half circle
-    const t = (-b + sg * Math.sqrt(b * b - a * c)) / a, x = o.x + d.x * t, y = o.y + d.y * t;
-    if (y >= h) take(t, -x / R, -(y - h) / R);
   }
   return best;
 }
@@ -109,7 +101,7 @@ export function pickRay(r, lift, out) {
   let best = Infinity, bs = null;
   for (const s of Object.values(SURF)) {
     if (VIEWS[view.i].surf && s !== VIEWS[view.i].surf) continue;   // straight-on view: only that wall
-    if (s.intersect) {                                              // the portal: curved
+    if (s.intersect) {                                              // the portal: two walls
       const t = s.intersect(r, hit, hitN);
       if (t < best) { best = t; bs = s; out.copy(hit); arcN.copy(hitN); }
       continue;
@@ -153,7 +145,7 @@ export function fitCamera(aspect) {
   o.target.set(0, ROOM.H * 0.45, ROOM.front - ROOM.G * 3);
   o.refDist = ROOM.G;                                    // particles at the corridor's width away keep their size
   o.farDepth = o.pos.z + ROOM.zEnd;
-  const a = VIEWS.find(v => v.portal), top = ROOM.arch.h + ROOM.arch.R;   // from the corridor's end, at eye height
+  const a = VIEWS.find(v => v.portal), top = ROOM.arch.h;   // from the corridor's end, at eye height
   a.pos.set(0, CFG.eyeHeight * k, -ROOM.front + 3 * k);
   a.target.set(0, top * 0.55, ROOM.arch.z);
   a.refDist = a.pos.distanceTo(a.target); a.farDepth = a.refDist + ROOM.arch.D * 4;
@@ -321,19 +313,19 @@ export function roomSolids(anisotropy = 8) {
     panel(side, st.z, sy, sw, sh, side > 0 ? mats.screen : mirrorMat);
   }
 
-  // The portal: an aluminium U-shaped frame lined with LED panels on the inside (black when off). The
-  // particles live just inside the LED surface (shaders.js).
-  const { R, h: legH, D, frame, z: az } = ROOM.arch, ri = R + 0.04, ro = R + frame;
-  const shape = new THREE.Shape().moveTo(-ro, 0).lineTo(-ro, legH).absarc(0, legH, ro, Math.PI, 0, true).lineTo(ro, 0)
-    .lineTo(ri, 0).lineTo(ri, legH).absarc(0, legH, ri, 0, Math.PI, false).lineTo(-ri, 0).closePath();
-  group.add(new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: D, bevelEnabled: false, curveSegments: 48 })
-    .translate(0, 0, az - D / 2), mats.portal));
-  const segs = 96, ledPos = [], ledIdx = [], pt = new THREE.Vector3();
-  for (let i = 0; i <= segs; i++) for (const b of [0, D]) ledPos.push(...archPoint(ROOM.arch.L * i / segs, az + D / 2 - b, pt, R + 0.02).toArray());
-  for (let i = 0; i < segs; i++) ledIdx.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
-  const ledGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(ledPos, 3)).setIndex(ledIdx);
-  ledGeo.computeVertexNormals();
-  group.add(new THREE.Mesh(ledGeo, mats.screen));
+  // The portal: a box tunnel of Matrix frames (two walls and a roof), the walls lined with LED panels on
+  // the inside (black when off), a reflective foil stretched under the roof. The particles live just inside
+  // the LED walls (shaders.js); the foil shows them mirrored (stencil 3: main.js draws them there).
+  const { R, h: ph, D, frame, z: az } = ROOM.arch, ri = R + 0.04, ro = ri + frame, z0 = az - D / 2, z1 = az + D / 2;
+  for (const s of [-1, 1]) {
+    box(s > 0 ? ri : -ro, s > 0 ? ro : -ri, 0, ph + frame, z0, z1, mats.portal);   // a wall
+    panel(s, az, 0, D, ph, mats.screen).position.x = s * (R + 0.02);                // its LED panels
+  }
+  box(-ro, ro, ph, ph + frame, z0, z1, mats.portal);                                // the roof
+  const foil = new THREE.Mesh(new THREE.PlaneGeometry(2 * ri, D).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({
+    color: 0x0c0c0f, ...behind(0.5, 1), stencilWrite: true, stencilRef: 3, stencilZPass: THREE.ReplaceStencilOp }));
+  foil.position.set(0, ph - 0.01, az);
+  group.add(foil);
 
   // The roof: flat side ceilings either side of a translucent barrel vault down the middle (daylight, or
   // covered for the event, CFG.skylightCovered), its
@@ -404,9 +396,8 @@ export function roomEdges() {
   rect([[ROOM.halfW, 0, -xz], [xe, 0, -xz], [xe, 0, xz], [ROOM.halfW, 0, xz]]);
   const hw = ROOM.endW / 2;
   rect([[-hw, 0, ROOM.zEnd], [hw, 0, ROOM.zEnd], [hw, ROOM.endH, ROOM.zEnd], [-hw, ROOM.endH, ROOM.zEnd]]);
-  const { D, z: az, L } = ROOM.arch, a = new THREE.Vector3(), b = new THREE.Vector3();
-  for (const z of [az - D / 2, az + D / 2]) for (let i = 0; i < 48; i++)
-    pts.push(...archPoint(L * i / 48, z, a).toArray(), ...archPoint(L * (i + 1) / 48, z, b).toArray());
+  const { D, z: az, R, h } = ROOM.arch;
+  for (const z of [az - D / 2, az + D / 2]) pts.push(-R, 0, z, -R, h, z, -R, h, z, R, h, z, R, h, z, R, 0, z);
   const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
   return new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xe8d5c4, transparent: true, opacity: 0.16 }));
 }

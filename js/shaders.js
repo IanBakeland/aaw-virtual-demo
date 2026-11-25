@@ -35,7 +35,7 @@ vec3 hash3(float n){ return fract(sin(vec3(n*127.1, n*311.7, n*74.7))*43758.5453
 
 // Particles live on the screens: the corridor screens on both walls, the portal and the interactive screen.
 // Which one follows from where a particle's home is: 0 = Wall 1 (x < 0), 1 = Wall 2 (x > 0), 2 = the
-// portal (z < 0, curved), 3 = the interactive screen (z > 0).
+// portal (z < 0, its two LED walls), 3 = the interactive screen (z > 0).
 const WALLS = /* glsl */`
 uniform float uTime;
 uniform vec3 uO1, uN1, uO2, uN2;   // walls: a point on it, normal into the room
@@ -43,7 +43,7 @@ uniform vec3 uBox;                 // half-size of the room, centred above the m
 uniform vec3 uEnd;                 // interactive screen: z, half-width, height
 uniform vec4 uScreen;              // corridor screens: |z| of the two centres in each half, half-width
 uniform vec2 uScreenY;             // their bottom, top
-uniform vec4 uArch;                // portal: z, inner radius, height of its straight legs, half its depth
+uniform vec4 uArch;                // portal: z, half its inside width, its height, half its depth
 uniform vec4 uArchBuild;           // portal building itself: amount 0..1, category, block length, rows across the depth
 uniform vec4 uEcho[2];             // each hand mirrored onto the opposite wall: xyz = position, w = strength
 uniform float uEchoR;              // reach of an echo
@@ -64,27 +64,15 @@ float wallOf(vec3 home){
   return home.x < 0.0 ? 0.0 : 1.0;
 }
 vec3 wallNormal(float w){ return w == 0.0 ? uN1 : w == 1.0 ? uN2 : vec3(0.0, 0.0, -1.0); }
-// The portal's LED surface: up the left leg, over the half circle, down the right leg. s = distance along
-// that profile from the left foot; its normal points into the passage.
-float archS(vec3 p){
-  float R = uArch.y, h = uArch.z;
-  if (p.y < h) return p.x < 0.0 ? p.y : 2.0 * h + 3.14159265 * R - p.y;
-  return h + R * (3.14159265 - atan(p.y - h, p.x));
-}
-vec3 archPoint(float s, float z){
-  float R = uArch.y, h = uArch.z, L = 3.14159265 * R;
-  if (s < h) return vec3(-R, s, z);
-  if (s > h + L) return vec3(R, 2.0 * h + L - s, z);
-  float th = 3.14159265 - (s - h) / R;
-  return vec3(R * cos(th), h + R * sin(th), z);
-}
-vec3 archNormal(vec3 p){
-  if (p.y < uArch.z) return vec3(p.x < 0.0 ? 1.0 : -1.0, 0.0, 0.0);
-  return vec3(-normalize(p.xy - vec2(0.0, uArch.z) + 1e-5), 0.0);
-}
+// The portal's LED surface: up the left wall, (past the foil ceiling) down the right one. s = distance
+// along that profile from the left foot; its normal points into the passage.
+float archS(vec3 p){ return p.x < 0.0 ? p.y : 2.0 * uArch.z - p.y; }
+vec3 archPoint(float s, float z){ return s < uArch.z ? vec3(-uArch.y, s, z) : vec3(uArch.y, 2.0 * uArch.z - s, z); }
+vec3 archNormal(vec3 p){ return vec3(p.x < 0.0 ? 1.0 : -1.0, 0.0, 0.0); }
 vec3 surfNormal(vec3 p, float w){ return w == 2.0 ? archNormal(p) : wallNormal(w); }
 vec3 onWall(vec3 p, float w){
-  if (w == 2.0) return archPoint(archS(p), p.z);
+  // the portal: onto the nearest of its walls (one drifting up past the ceiling fades out there, see outside)
+  if (w == 2.0) return vec3(p.x < 0.0 ? -uArch.y : uArch.y, p.y, p.z);
   if (w == 3.0) { p.z = uEnd.x; return p; }
   vec3 n = wallNormal(w);
   return p - n * dot(p - (w == 0.0 ? uO1 : uO2), n);
@@ -105,7 +93,7 @@ uniform float uRadius, uGrab, uRelease, uFollowK, uStir, uOrbitOpen, uOrbitPinch
 uniform vec3 uRevealDna[8];   // material DNA of each reveal: stiffness, folding, turbulence
 ${NOISE}
 ${WALLS}
-// The portal built: the home snapped into blocks along the arch, row after row across its depth, every
+// The portal built: the home snapped into blocks along its walls, row after row across its depth, every
 // other row half a block on (a bond), with joints between the blocks
 vec3 archBlock(vec3 q){
   float L = uArchBuild.z, D = uArch.w * 2.0, rh = D / uArchBuild.w;
@@ -226,6 +214,7 @@ uniform vec3 uShadow, uLight;      // theme: what shadows sink into, highlight c
 uniform float uShadowMix, uBoost;
 uniform float uCalm;               // emergency: everything calms down and dims, so the exits stand out
 uniform float uDim;                // seen in a wall mirror: a little dimmer
+uniform float uFoil;               // drawn in the portal's foil ceiling: only the portal's own walls
 ${WALLS}
 uniform vec3 uCatColor[${N}];
 uniform float uRevealCat[8];       // category of each reveal
@@ -281,13 +270,13 @@ void main(){
   float outside;
   if (w < 1.5) outside = max(min(abs(abs(P.z) - uScreen.x), abs(abs(P.z) - uScreen.y)) - uScreen.z,
                             abs(P.y - (uScreenY.x + uScreenY.y) * 0.5) - (uScreenY.y - uScreenY.x) * 0.5);
-  else if (w == 2.0) outside = max(-P.y, abs(P.z - uArch.x) - uArch.w);
+  else if (w == 2.0) outside = max(max(-P.y, P.y - uArch.z), abs(P.z - uArch.x) - uArch.w);
   else outside = max(abs(P.x) - uEnd.y, abs(P.y - uEnd.z * 0.5) - uEnd.z * 0.5);
   vAlpha *= 1.0 - smoothstep(0.0, 0.15, outside);
   // in a wall mirror (uDim < 1) only the corridor screens are reflected: seen at a grazing angle the portal
   // and the interactive screen far away would otherwise pile up into a white blur (the reflection isn't
-  // occluded by the curtains)
-  if (uDim < 1.0 && w > 1.5) vAlpha = 0.0;
+  // occluded by the curtains). In the portal's foil ceiling only its own LED walls.
+  if (uDim < 1.0 && (uFoil > 0.5 ? w != 2.0 : w > 1.5)) vAlpha = 0.0;
   vColor = col;
 }`;
 
