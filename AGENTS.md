@@ -4,7 +4,7 @@ Instructions for any coding agent (Claude Code, Codex, …) working in this fold
 
 ## What this is
 
-A Three.js/WebGL GPU particle prototype for an architectural installation at ARCHITECT@WORK Kortrijk 2027 (student project). Architectural material data becomes a living particle system on **screens in a black corridor (40 m)**: 4 screens on the exit wall (Wall 2) with a mirror opposite each on Wall 1, an LED **portal** across one end and an **interactive screen** across the other; **LED dashes** in the floor along the zebra crossing carry each chosen material's colour down the corridor; the corridor itself is dark (skylight covered, tube lights off). The middle (entrance + emergency exit) and both ends stay free. Simulated in one 3D scene (see README, branch `feature/portal-led-corridor`). Priority: convincing visuals and reliable interaction over technical complexity.
+A Three.js/WebGL GPU particle prototype for an architectural installation at ARCHITECT@WORK Kortrijk 2027 (student project). Architectural material data becomes a living particle system on **screens in a black corridor (40 m)**: 4 screens on the exit wall (Wall 2) with a mirror opposite each on Wall 1, an LED **portal** across one end and an **interactive screen** across the other; two long white **LED lines** in the floor along the zebra crossing, broken at the entrance; the corridor itself is dark (skylight covered, tube lights off). The middle (entrance + emergency exit) and both ends stay free. Simulated in one 3D scene (see README, branch `feature/portal-led-corridor`). Priority: convincing visuals and reliable interaction over technical complexity.
 
 ## Run
 
@@ -41,7 +41,7 @@ js/hand.js        procedural first-person hand, own scene, drawn in a second pas
 js/surfaces.js    procedural PBR textures (plaster, ceiling panels, polished concrete) + world-space box UVs
 js/materials.js   ALL material content + per-category DNA params — the only place data lives
 js/reveal.js      material reveal on the corridor screens (slots, targets, queue, overlap)
-js/leds.js        LED dashes in the floor along the zebra crossing: drifting material colours, local colour zones, real light, mirror reflections
+js/leds.js        white LED lines in the floor along the zebra crossing (broken at the entrance): real light, mirror reflections
 js/shapes.js      material shape generators (one per category)
 js/config.js      CFG: every tuning value (counts, forces, radii, budgets)
 js/shaders.js     all GLSL: velShader, posShader, points vertex/fragment (+ lines)

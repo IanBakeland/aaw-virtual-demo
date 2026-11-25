@@ -62,7 +62,7 @@ quest-app/        builds the Quest app (APK) with Bubblewrap: build.sh, twa-mani
 js/hand.js        the visitor's procedural hand (own render pass)
 js/surfaces.js    procedural PBR textures: black plaster, ceiling panels, polished concrete
 js/reveal.js      material reveal on the corridor screens: slots for several visitors, transition, overlap
-js/leds.js        the LED dashes in the floor along the zebra crossing: drifting material colours, local colour zones, real light, reflections
+js/leds.js        the white LED lines in the floor along the zebra crossing (broken at the entrance): real light, reflections
 js/shapes.js      the material shapes (strata, truss, crystal, facade, weave, grain, growth)
 js/config.js      tuning values (CFG)
 js/shaders.js     GLSL: simulation + particle rendering
@@ -84,24 +84,18 @@ projectors and cameras along the whole corridor are too expensive):
 - **Screens**: 4 on Wall 2, the exit wall (two in each half, 5 × 2.5 m, never in front of the exit), each
   with a **mirror** the same size opposite it on Wall 1 (real reflections of the particles and the LED lines).
   Holding on a screen for 1 s turns the whole screen into the nearest material (the Option C shapes).
-- **LED dashes** (`leds.js`): short LED strips flush in the floor, in a dashed line along both sides of the
-  zebra crossing (`ledDash`, `ledGap`, `ledInset`). Idle they carry the materials' colours (the particles'
-  palette): every dash keeps changing colour smoothly (`ledCycle` colours/s), its neighbours a little behind
-  (`ledHue` m per colour), so the colours run down the corridor, the left
-  line half a colour ahead of the right (`ledSideShift`), so colours cross from side to side. Where a material
-  is chosen only the dashes around it take its colour, smoothly (`ledZone` m either side): a screen's reveal
-  for as long as it shows, the portal while it is built, the interactive screen for `archEcho` s after a card
-  opens. Each dash burns bright (`ledCore`) with a soft pool of light on the concrete (`ledPool`, `ledPoolW`),
-  and they cast real light in their current colour along the whole corridor (point lights every
-  `ledLightEvery` m). They show in the mirrors.
+- **LED lines** (`leds.js`): one long white LED strip flush in the floor along each side of the zebra crossing
+  (`ledInset`), from the portal to the interactive screen, broken at the entrance (`ledBreak`, 2.5 m) so the way
+  in and across to the emergency exit stays open. They burn bright (`ledCore`) with a soft pool of light on the
+  concrete (`ledPool`, `ledPoolW`), cast real white light along the corridor (point lights every `ledLightEvery`
+  m) and show in the mirrors.
 - **The portal** (client meeting 02: a box tunnel of Matrix frames across one end, `ROOM.arch`; `portalW` 3 m
   (width not decided yet), `portalH` 2.5 m, `portalDepth` 3 m): LED walls left and right, a reflective foil as
   its ceiling. The particles live on both LED walls; the foil shows them mirrored (stencil 3, `foilDim`), so the
   tunnel looks twice as high. The hand works
   here as on the interactive screen: pressing gathers the particles around it, clicking a material opens its
   card and the particles settle into blocks of that material, like the stones of a wall (block length and rows
-  per category: `arch` in `materials.js`), while the card is held and `archEcho` seconds after; the LED dashes
-  near it take its colour. A material opened on the interactive screen shows here too. Walking through it, its
+  per category: `arch` in `materials.js`), while the card is held and `archEcho` seconds after. A material opened on the interactive screen shows here too. Walking through it, its
   chord sounds overhead. It no longer builds itself just because someone walks up.
 - **The interactive screen** (7 × 3 m) across the other end: click (or pinch) a material to open its card.
 - **Sound**: the listener follows the camera, so every station is its own speaker. Each category has its own
@@ -110,7 +104,7 @@ projectors and cameras along the whole corridor are too expensive):
 - **Light in the dark corridor**: the screens are the main light. Each throws the colour it shows (or the
   revealed material's) across the floor and onto the curtains opposite (an area light the size of the screen,
   `screenLight`), so does the interactive screen, and the portal lights its passage in its material's colour
-  (`portalLight`). Light on the floor bounces back up (`bounce`, in the LED dashes' colour), lifting the
+  (`portalLight`). Light on the floor bounces back up (`bounce`, white as the LED lines), lifting the
   curtains and the ceiling. The mirrors are unlit: they show only their reflection (of the corridor screens).
 - **The room as on site** (photo, 2026-11): black velvet curtains in folds on both walls (`curtainFold`,
   `curtainDepth`), screens and mirrors in front of them; a plain matte concrete floor (no reflection) with
@@ -119,7 +113,7 @@ projectors and cameras along the whole corridor are too expensive):
   `skylightRise`) between flat side ceilings, arched ribs, white steel beams, two rows of tube lights,
   sprinkler pipes and a yellow gas pipe. **During the event the corridor is dark**: the skylight is covered
   (`skylightCovered`; uncovered it lets in `daylight`) and the tube lights are off (`houseLights`), so the
-  light comes from the screens, the portal and the LED dashes (fill `ambient` 0.22). In an emergency the tube
+  light comes from the screens, the portal and the LED lines (fill `ambient` 0.22). In an emergency the tube
   lights come on. Wall height estimated from the
   photo: 5 m (`wallH`).
 - Default density is now `?n=448` (≈200k): the particles cover far less area than the old 84 m walls.

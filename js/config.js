@@ -28,17 +28,13 @@ export const CFG = {
   // reflective foil as its ceiling. Grab a material on it and it builds itself out of that material.
   portalW: 3, portalH: 2.5, portalDepth: 3, portalFrame: 0.12,   // inside width (not decided yet: 3 m assumed), height, depth, frame
   archEcho: 8,          // seconds it shows a material chosen on it or on the interactive screen (46 m away)
-  // LED dashes in the floor along both sides of the zebra crossing (leds.js)
-  ledDash: 0.5, ledGap: 0.5,  // metres: a dash, the gap to the next (in step with the zebra stripes)
-  ledInset: 0.3,              // metres between the zebra crossing's edge and the dashes
-  ledGlow: 0.5,         // brightness of their colours (share of the materials' colours)
-  ledHue: 4,            // metres per colour in the gradient of the materials' colours along the corridor
-  ledCycle: 0.3,        // colours per second each dash moves on through the palette (always changing, even idle)
-  ledSideShift: 0.5,    // the left line runs this many colours ahead of the right: colours cross from side to side
-  ledZone: 7,           // metres either side of a chosen material whose dashes take its colour
-  ledCore: 2.2,         // brightness of a dash itself: bright enough to burn toward white, as a real LED does
-  ledPool: 0.75, ledPoolW: 1.2,   // the pool of light on the floor around each dash: strength, width (m)
-  ledLightEvery: VR ? 10 : 2.5, ledLight: VR ? 5 : 3, ledLightRange: VR ? 7 : 4,   // real light from the dashes along the whole corridor: every so many m, intensity, range (m)
+  // white LED lines in the floor along both sides of the zebra crossing (leds.js)
+  ledInset: 0.3,              // metres between the zebra crossing's edge and the lines
+  ledBreak: 2.5,              // metres: the gap in both lines at the entrance (its width), the way in and across stays open
+  ledGlow: 0.5,         // brightness of the white
+  ledCore: 2.2,         // brightness of a line itself: bright enough to burn white, as a real LED does
+  ledPool: 0.75, ledPoolW: 1.2,   // the pool of light on the floor around each line: strength, width (m)
+  ledLightEvery: VR ? 10 : 2.5, ledLight: VR ? 2.5 : 1.5, ledLightRange: VR ? 7 : 4,   // real light from the lines along the whole corridor: every so many m, intensity, range (m)
   // light thrown into the corridor by the screens and the portal, and bounced back off the floor
   screenLight: VR ? 0 : 4,   // each screen: an area light the size of the screen, in the colour it shows (0: none, VR)
   portalLight: 5, portalRange: 6,   // the portal: a light inside the tunnel (range in m)
@@ -67,7 +63,7 @@ export const CFG = {
   // the room's surfaces and light (surfaces.js, room.js)
   wallTile: 2.4, floorTile: 3.1,   // metres per texture tile (detail); the colour variation repeats ~4× wider
   beamEvery: 6,         // metres between the beams under the corridor ceiling
-  ambient: VR ? 0.4 : 0.22,        // soft fill light: low, the corridor is dark (the screens, the portal and the LED dashes light it); ×3 in an emergency
+  ambient: VR ? 0.4 : 0.22,        // soft fill light: low, the corridor is dark (the screens, the portal and the LED lines light it); ×3 in an emergency
   lightEvery: 3,        // metres between the recessed ceiling lights (one row down the middle)
   ceilingLights: VR ? 2 : 6, ceilingIntensity: 60, ceilingRange: 8,   // the lit ones: those around where you look (range in metres)
   ceilingCone: 1.05,    // half-angle of their soft cone (radians)

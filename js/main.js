@@ -33,7 +33,7 @@ const edges = roomEdges();
 scene.add(edges);
 // The interior as solid geometry (walking through it), lit softly; fog gives the corridor its depth
 const solids = roomSolids(renderer.capabilities.getMaxAnisotropy());
-const leds = createLeds();   // the LED dashes in the floor along the zebra crossing
+const leds = createLeds();   // the white LED lines in the floor along the zebra crossing
 const zones = freeZones();   // the emergency routes, shown on the plan
 // soft fill; from below it stands in for the light bounced off the lit floor, which shows the ceiling's panels
 const fill = new THREE.HemisphereLight(0xffffff, 0xe8dccb, CFG.ambient);
@@ -358,8 +358,7 @@ function updateMemory(dt) {
 }
 
 // ─── Selecting: pinch (or hold the mouse) near a material ───────────────────
-// On a corridor screen the whole screen turns into that material (reveal.js) and the LED dashes around it
-// take its colour; its information is on the interactive screen, where selecting opens its card
+// On a corridor screen the whole screen turns into that material (reveal.js); its information is on the interactive screen, where selecting opens its card
 // (and the portal, 46 m away, builds itself out of it); the portal works the same way. One card per hand, so two people can read side by side.
 const cards = hands.map(() => {
   const el = document.createElement('div');
@@ -444,7 +443,6 @@ function updateCards(dt) {
         openCard(i, best);
         chime(best.cat, best.pos);
         portal.show(best.cat);                                    // the portal builds itself out of it (46 m away, or right here)
-        if (best.surf === SURF.endNear) Object.assign(endZone, { cat: best.cat, until: time + CFG.archEcho });   // the LED dashes near the screen take its colour (the portal's own do already)
       }
     } else if (!want && h.open) {
       h.open = false; h.node = null;
@@ -469,8 +467,7 @@ function updateCards(dt) {
 // ─── The portal: an LED tunnel that builds itself out of a material ──────────
 // Idle, the material web drifts over it (the twins of the interactive screen's materials). A material chosen
 // on it (grabbed by the hand, updateCards) or on the interactive screen makes the particles settle into blocks
-// of that material, like the stones of a wall (materials.js: arch = block length, rows), and the LED dashes
-// near it take its colour; walking through it, its chord sounds overhead.
+// of that material, like the stones of a wall (materials.js: arch = block length, rows); walking through it, its chord sounds overhead.
 const tmpSound = new THREE.Vector3();
 const portal = {
   build: 0, cat: 0, echoUntil: -1, side: 1,
@@ -487,27 +484,11 @@ const portal = {
   },
 };
 
-// ─── LED zones: the dashes around a chosen material take its colour ─────────
-// A material revealed on a corridor screen colours the dashes around that screen for as long as it shows
-// (following its transition in and out); the portal colours those near it while it is built; a card opened
-// on the interactive screen colours those near the screen for archEcho seconds. Everything else keeps the
-// drifting palette (leds.js).
-const endZone = { cat: 0, until: -1, strength: 0 }, ledZoneList = [];
-function ledZones(dt) {
-  ledZoneList.length = 0;
-  for (const r of reveals.active().slice(0, 8))
-    ledZoneList.push({ z: stationAt(r.centre.z).z, color: CATEGORIES[r.node.cat].col, strength: r.morph });
-  ledZoneList.push({ z: ROOM.arch.z + ROOM.arch.D / 2, color: CATEGORIES[portal.cat].col, strength: portal.build });
-  endZone.strength += ((time < endZone.until ? 1 : 0) - endZone.strength) * (1 - Math.exp(-dt * 1.2));
-  ledZoneList.push({ z: ROOM.zEnd, color: CATEGORIES[endZone.cat].col, strength: endZone.strength });
-  return ledZoneList;
-}
-
 // ─── Light from the screens and the portal, and off the floor ───────────────
 // In the dark corridor the screens are the main light: each throws the colour it shows across the floor and
 // onto the curtains opposite (an area light the size of the screen; a revealed material takes over its
 // colour), and so does the interactive screen; the portal lights its passage in its material's colour. Some
-// of the light on the floor bounces back up (a hemisphere light from below, in the LED dashes' colour),
+// of the light on the floor bounces back up (a hemisphere light from below, white as the LED lines),
 // lifting the curtains and the ceiling a little.
 RectAreaLightUniformsLib.init();
 const screenLights = [], avgCol = new THREE.Color();
@@ -570,7 +551,6 @@ function applyTheme(name) {
   scene.fog.color.set(th.room.fog);
   hall.set(th.room.fog).multiplyScalar(name === 'dark' ? 0.35 : 1);
   hand.setSkin(th.room.skin);
-  leds.setTheme();
   swatchCache.clear();
   hands.forEach((h, i) => { if (h.open && h.node) openCard(i, h.node); });
 }
@@ -733,7 +713,6 @@ function frame() {
   updateHands(dt);
   portal.update(dt);
   reveals.update(dt);
-  leds.update(time, calm, ledZones(dt));
   updateScreenLight();
   updateMemory(dt);
   vu.uTime.value = time; vu.uDt.value = dt;
