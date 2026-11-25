@@ -53,11 +53,11 @@ const walking = () => !!VIEWS[view.i].walk;
 // position, so the portal's two walls work the same way as the flat screens.
 CATEGORIES.forEach(c => { c.col = new THREE.Color(); });   // set per theme in applyTheme
 function addCluster(surf, ci, cu, b0, h) {   // all materials of category ci around spot cu on a screen from b0, h high
-  const cv = b0 + h * (0.5 + (rand() - 0.5) * 0.3);
+  const cv = b0 + h * (0.5 + (rand() - 0.5) * 0.3), sc = Math.min(1, 2 * h / ROOM.H);   // smaller clouds on a small screen (a TV)
   for (const [name, desc, image] of CATEGORIES[ci].items) {
-    const a = cu + gauss() * 0.45, b = cv + gauss() * 0.55 * h / ROOM.H;
+    const a = cu + gauss() * 0.45 * sc, b = cv + gauss() * 0.55 * h / ROOM.H;
     nodes.push({ name, desc, image, cat: ci, surf, a, b, pos: surfacePoint(surf, a, b), mem: 0, heat: 0, opens: 0,
-      sigma: 0.35 + rand() * 0.35 });
+      sigma: (0.35 + rand() * 0.35) * sc });
   }
 }
 const nCat = CATEGORIES.length;
@@ -116,7 +116,7 @@ const wallUniforms = {   // shared by the simulation and the renderer
   uO1: { value: SURF.wall1.o }, uN1: { value: SURF.wall1.n }, uO2: { value: SURF.wall2.o }, uN2: { value: SURF.wall2.n },
   uBox: { value: new THREE.Vector3(ROOM.halfW, ROOM.H / 2, ROOM.front) },   // half-size of the room, centred above the floor
   uEnd: { value: new THREE.Vector3(ROOM.zEnd, ROOM.endW / 2, ROOM.endH) },   // interactive screen: z, half-width, height
-  uScreen: { value: new THREE.Vector4(ROOM.stations[2].z, ROOM.stations[3].z, ROOM.screen.w / 2, 0) },
+  uScreen: { value: new THREE.Vector4(Math.abs(ROOM.stations[0].z), ROOM.stations.at(-1).z, ROOM.screen.w / 2, 0) },
   uScreenY: { value: new THREE.Vector2(ROOM.screen.y, ROOM.screen.y + ROOM.screen.h) },
   uArch: { value: new THREE.Vector4(ROOM.arch.z, ROOM.arch.R, ROOM.arch.h, ROOM.arch.D / 2) },
   uArchBuild: { value: new THREE.Vector4(0, 0, 1, 1) },   // set by updatePortal

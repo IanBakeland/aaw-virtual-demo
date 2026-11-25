@@ -5,7 +5,7 @@ import { plaster, panels, concrete, boxWorldUV } from './surfaces.js';
 
 // ─── The room: a black corridor between a portal and an interactive screen ──
 // The architect dresses the corridor all in black: nothing is projected on it. The material web lives on
-// 4 screens on Wall 2 (the exit wall), two in each half, each with a mirror opposite it on Wall 1, on the
+// two 85" TVs on Wall 2 (the exit wall), one in each half, each with a mirror opposite it on Wall 1, on the
 // LED portal across one open end and on the interactive screen across the other, 46 m apart. In the
 // middle the entrance (Wall 1) and the emergency exit opposite it (Wall 2, behind a strip curtain) stay
 // free, and so do both corridor ends.
@@ -21,11 +21,11 @@ export const ROOM = {
   zEnd: (CFG.wallL / 2 + CFG.endGap) * k,               // z of the interactive screen (+) and the portal (−)
   refDist: 1, farDepth: 1,                               // set by fitCamera
 };
-// The screens: two in each half of Wall 2, evenly spread over what is left between the free zones (never in
-// front of the emergency exit); the same z either side of the middle, so the shaders need two |z| only
+// The screens: one TV in each half of Wall 2, halfway along what is left between the free zones (never in
+// front of the emergency exit); the same z either side of the middle, so the shaders need one |z| only
 const zIn = (Math.max(CFG.entranceW, CFG.exitW) / 2 + CFG.freeMid) * k, zOut = ROOM.front - CFG.freeEnd * k;
 ROOM.screen = { w: CFG.screenW * k, h: CFG.screenH * k, y: CFG.screenY * k };
-ROOM.stations = [[-1, 0.75], [-1, 0.25], [1, 0.25], [1, 0.75]].map(([s, q]) => {   // half, how far along it
+ROOM.stations = [[-1, 0.5], [1, 0.5]].map(([s, q]) => {   // half, how far along it
   const z = s * (zIn + (zOut - zIn) * q);
   return { z, a0: z + ROOM.front - ROOM.screen.w / 2, a1: z + ROOM.front + ROOM.screen.w / 2,
     b0: ROOM.screen.y, b1: ROOM.screen.y + ROOM.screen.h };
@@ -117,13 +117,14 @@ export function pickRay(r, lift, out) {
 
 // Views: walking through the space in first person (the default), the overview, the portal as you
 // walk up to it, each half's two screens straight on, the interactive screen, the plan
-const halfView = (name, [s0, s1]) => ({ name, surf: SURF.wall2, up, at: [s0.a0 - k, 0], size: [s1.a1 - s0.a0 + 2 * k, ROOM.H] });
+const halfView = (name, [s0, s1 = s0]) => ({ name, surf: SURF.wall2, up,   // the screen(s) with half a metre around
+  at: [s0.a0 - k / 2, ROOM.screen.y - k / 2], size: [s1.a1 - s0.a0 + k, ROOM.screen.h + k] });
 export const VIEWS = [
   { name: '', surf: null, up, walk: true },
   { name: 'Overview', surf: null, up, overview: true },
   { name: 'Portal', surf: null, up, portal: true },
-  halfView('Screens · half 1', ROOM.stations.slice(0, 2)),
-  halfView('Screens · half 2', ROOM.stations.slice(2)),
+  halfView('Screen · half 1', ROOM.stations.slice(0, 1)),
+  halfView('Screen · half 2', ROOM.stations.slice(1)),
   { name: 'Interactive screen', surf: SURF.endNear, up, at: [0, 0], size: [ROOM.endW, ROOM.endH] },
   { name: 'Plan', surf: null, up: new THREE.Vector3(1, 0, 0), plan: true },
 ].map(v => ({ ...v, pos: new THREE.Vector3(), target: new THREE.Vector3(), refDist: 1, farDepth: 1 }));

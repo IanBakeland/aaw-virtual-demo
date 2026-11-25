@@ -4,7 +4,7 @@ Instructions for any coding agent (Claude Code, Codex, …) working in this fold
 
 ## What this is
 
-A Three.js/WebGL GPU particle prototype for an architectural installation at ARCHITECT@WORK Kortrijk 2027 (student project). Architectural material data becomes a living particle system on **screens in a black corridor (40 m)**: 4 screens on the exit wall (Wall 2) with a mirror opposite each on Wall 1, an LED **portal** across one end and an **interactive screen** across the other; two long white **LED lines** in the floor along the zebra crossing, broken at the entrance; the corridor itself is dark (skylight covered, tube lights off). The middle (entrance + emergency exit) and both ends stay free. Simulated in one 3D scene (see README, branch `feature/portal-led-corridor`). Priority: convincing visuals and reliable interaction over technical complexity.
+A Three.js/WebGL GPU particle prototype for an architectural installation at ARCHITECT@WORK Kortrijk 2027 (student project). Architectural material data becomes a living particle system on **screens in a black corridor (40 m)**: two 85" TVs on the exit wall (Wall 2) with a mirror opposite each on Wall 1, an LED **portal** across one end and an **interactive screen** across the other; two long white **LED lines** in the floor along the zebra crossing, the entrance side broken at the entrance; the corridor itself is dark (skylight covered, tube lights off). The middle (entrance + emergency exit) and both ends stay free. Simulated in one 3D scene (see README, branch `feature/portal-led-corridor`). Priority: convincing visuals and reliable interaction over technical complexity.
 
 ## Run
 
@@ -107,7 +107,7 @@ Never claim a feature works without having done this. If something could not be 
 | R | reset memory, connections, selection |
 | N | sound on/off |
 | T | dark / light theme |
-| V | view: walk, overview, portal, screens half 1, screens half 2, interactive screen, plan (free zones) |
+| V | view: walk, overview, portal, screen half 1, screen half 2, interactive screen, plan (free zones) |
 | touchpad 2 fingers | swipe: turn camera · pinch: zoom |
 | 0 | walking: back to the entrance · other views: reset camera |
 | VR: point + pinch | press / hold 1 s to reveal / open a card · pinch on the floor and let go: step there |
