@@ -275,8 +275,6 @@ export function roomSolids(anisotropy = 8) {
   curtain(1, -f, -x, 0, H); curtain(1, x, f, 0, H); curtain(1, -x, x, doorH, H);      // Wall 2, around and above the exit
   for (const s of [-1, 1]) box(-w - entL, -w, 0, H, s > 0 ? e : -e - t, s > 0 ? e + t : -e, mats.wall);   // entrance corridor walls
   box(-endW / 2, endW / 2, 0, endH, zEnd, zEnd + t, mats.wall);                       // the interactive screen's wall
-  box(-endW / 2 - 2, endW / 2 + 2, -t, 0, f, zEnd + 1, mats.floor);                   // its end zone's floor
-  box(-endW / 2 - 2, endW / 2 + 2, -t, 0, ROOM.arch.z - ROOM.arch.D / 2 - 6 * k, -f, mats.floor);   // the portal's, into the hall
   // The emergency exit: a short dark passage behind a curtain of black strips you can walk straight through
   const deep = 2.5 * k;
   box(w + t, w + t + deep, -t, 0, -x, x, mats.floor);

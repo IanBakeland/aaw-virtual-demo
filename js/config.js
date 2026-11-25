@@ -43,6 +43,7 @@ export const CFG = {
   revealRadius: 3,      // metres: two selections closer than this on a screen are the same one
   revealDwell: 1,       // seconds of holding before the screen changes
   revealIn: 2.2, revealHold: 15, revealOut: 2.2,   // seconds: transition in, showing after letting go, transition out
+  hallH: 10,           // the exhibition halls at both ends (halls.js): height under the roof
   endGap: 3, endWallW: 7, endWallH: 3,   // the interactive screen across one open end (7 × 3 m) and the portal across the other: distance from the end, size
   unitsPerMetre: 2,     // world units per metre (particle tuning below is in world units)
   fov: 55,              // vertical field of view (degrees)

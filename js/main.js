@@ -14,6 +14,7 @@ import { createReveals } from './reveal.js';
 import { swatch, swatchCache } from './swatch.js';
 import { sound, toggleSound, updateSound, chime, setCalmSound } from './sound.js';
 import { createLeds } from './leds.js';
+import { createHalls } from './halls.js';
 import { createXR } from './xr.js';
 
 // ─── Renderer + camera ──────────────────────────────────────────────────────
@@ -34,6 +35,7 @@ scene.add(edges);
 // The interior as solid geometry (walking through it), lit softly; fog gives the corridor its depth
 const solids = roomSolids(renderer.capabilities.getMaxAnisotropy());
 const leds = createLeds();   // the white LED lines in the floor along the zebra crossing
+solids.group.add(createHalls());   // the two exhibition halls at the ends, in daylight
 const zones = freeZones();   // the emergency routes, shown on the plan
 // soft fill; from below it stands in for the light bounced off the lit floor, which shows the ceiling's panels
 const fill = new THREE.HemisphereLight(0xffffff, 0xe8dccb, CFG.ambient);
