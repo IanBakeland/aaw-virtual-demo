@@ -48,8 +48,9 @@ export function createLeds() {
   mirrored.scale.x = -1; mirrored.position.x = -2 * w; mirrored.renderOrder = 1;
   group.add(mirrored);
 
-  // Real light: white point lights over the zebra crossing every ledLightEvery metres
-  for (let z = z0; z <= z1; z += CFG.ledLightEvery * k) {
+  // Real light: white point lights over the zebra crossing every ledLightEvery metres, in the corridor only:
+  // the halls carry their own baked daylight, and every light costs each lit pixel (15 more there: ~3× slower)
+  for (let z = Math.max(z0, -ROOM.front); z <= Math.min(z1, ROOM.front); z += CFG.ledLightEvery * k) {
     const l = new THREE.PointLight(0xffffff, CFG.ledLight, CFG.ledLightRange * k, 2);
     l.position.set(0, 0.8 * k, z);   // high enough to spread evenly over the crossing, no hot spot
     group.add(l);
