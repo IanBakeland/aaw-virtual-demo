@@ -26,8 +26,7 @@ export const CFG = {
   foilDim: 0.6,                             // how bright the portal's LED walls look in its foil ceiling (foil reflects less than glass)
   // the portal at one end (client meeting 02): a box tunnel of Matrix frames, LED walls left and right, a
   // reflective foil as its ceiling. Grab a material on it and it builds itself out of that material.
-  portalW: 3, portalH: 2.5, portalDepth: 3, portalFrame: 0.12,
-  portalPitch: +params.get('pitch') || 0,   // mm: show its LED walls as the LED matrix they are, at this pixel pitch (?pitch=10); 0 = smooth   // inside width (not decided yet: 3 m assumed), height, depth, frame
+  portalW: 3, portalH: 2.5, portalDepth: 3, portalFrame: 0.12,   // inside width (not decided yet: 3 m assumed), height, depth, frame
   archEcho: 8,          // seconds it shows a material chosen on it or on the interactive screen (at the other end)
   // white LED lines in the floor along both sides of the zebra crossing (leds.js)
   ledInset: 0.3,              // metres between the zebra crossing's edge and the lines
