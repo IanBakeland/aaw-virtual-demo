@@ -316,9 +316,20 @@ export function roomSolids(anisotropy = 8) {
   // the inside (black when off), a reflective foil stretched under the roof. The particles live just inside
   // the LED walls (shaders.js); the foil shows them mirrored (stencil 3: main.js draws them there).
   const { R, h: ph, D, frame, z: az } = ROOM.arch, ri = R + 0.04, ro = ri + frame, z0 = az - D / 2, z1 = az + D / 2;
+  // with an LED pitch set (CFG.portalPitch): the LEDs themselves, dark dots on the black panels, one per pitch
+  let ledMat = null;
+  if (CFG.portalPitch > 0) {
+    const cv = Object.assign(document.createElement('canvas'), { width: 32, height: 32 }), g = cv.getContext('2d');
+    g.fillStyle = '#050506'; g.fillRect(0, 0, 32, 32);
+    g.fillStyle = '#2c2c30'; g.beginPath(); g.arc(16, 16, 9, 0, Math.PI * 2); g.fill();
+    const tex = new THREE.CanvasTexture(cv), p = CFG.portalPitch / 1000 * k;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(D / p, ph / p); tex.anisotropy = anisotropy;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    ledMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35, ...behind(0.5, 1), side: THREE.DoubleSide });
+  }
   for (const s of [-1, 1]) {
     box(s > 0 ? ri : -ro, s > 0 ? ro : -ri, 0, ph + frame, z0, z1, mats.portal);   // a wall
-    panel(s, az, 0, D, ph, mats.screen).position.x = s * (R + 0.02);                // its LED panels
+    panel(s, az, 0, D, ph, ledMat ?? mats.screen).position.x = s * (R + 0.02);       // its LED panels
   }
   box(-ro, ro, ph, ph + frame, z0, z1, mats.portal);                                // the roof
   const foil = new THREE.Mesh(new THREE.PlaneGeometry(2 * ri, D).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({
