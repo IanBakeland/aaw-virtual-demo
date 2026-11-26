@@ -45,7 +45,7 @@ const LOUNGE = [262, 359, 473, 500, 612, 641, 766, 796].flatMap(x => [[x, 470], 
   .concat([[1501, 383], [1603, 383], [1501, 752], [1603, 752]]);
 const BOOTH = ['#c8553d', '#2f6690', '#3a7d44', '#e0a458', '#6c4f77', '#d9d4c7', '#1f2933', '#b33f62', '#4a90a4', '#8a9a5b'];
 const PRODUCT = ['#b98b5e', '#8c8279', '#d6d2c4', '#6e6a64', '#a8553a', '#c9c3b6', '#3d3b38', '#9fb4c7'];
-const WALL = '#6b7073', PILASTER = '#62676a', FLOOR = '#bdbab3', CEILING = '#2c2e31', BEAM = '#1d1f21';
+const WALL = '#55595c', PILASTER = '#4c5053', FLOOR = '#74726e', CEILING = '#1f2022', BEAM = '#141516';
 
 // the halls' footprints (world units): South beyond the portal's end, North beyond the screen's (walk.js)
 export const HALLS = [
@@ -70,7 +70,7 @@ export function createHalls(anisotropy = 8) {
     const nr = geo.attributes.normal, pos = geo.attributes.position, cols = new Float32Array(nr.count * 3);
     for (let i = 0; i < nr.count; i++) {
       const ny = n.fromBufferAttribute(nr, i).y, up = Math.min(1, pos.getY(i) / H);
-      const f = !lit ? 1 : ny > 0.5 ? 0.98 : ny < -0.5 ? 0.45 : 0.86 - 0.3 * up;
+      const f = !lit ? 1 : (ny > 0.5 ? 0.98 : ny < -0.5 ? 0.45 : 0.86 - 0.3 * up) * CFG.hallDim;   // dark mood; lights, stand interiors stay bright
       c.set(col).multiplyScalar(f);
       if (lit) c.multiply(warm);
       c.toArray(cols, i * 3);
@@ -93,6 +93,18 @@ export function createHalls(anisotropy = 8) {
     const shape = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
     for (const h of holes) shape.holes.push(new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x, y))));
     add(new THREE.ExtrudeGeometry(shape, { depth: z1 - z0, bevelEnabled: false }).translate(0, 0, z0), col, lit);
+  };
+  // a pool of light on the floor around (x, z): brightest in the middle, fading into the floor at radius r
+  let pools = 0;
+  const pool = (x, z, r) => {   // (neighbours at heights 5 mm apart, so where two overlap they don't flicker)
+    const geo = new THREE.CircleGeometry(r, 24).rotateX(-Math.PI / 2).translate(x, (-0.03 + 0.005 * (pools++ % 3)) * m, z).toNonIndexed();
+    boxWorldUV(geo, k);
+    const p = geo.attributes.position, cols = new Float32Array(p.count * 3), rim = new THREE.Color(FLOOR).multiplyScalar(0.98 * CFG.hallDim).multiply(warm);
+    for (let i = 0; i < p.count; i++) {
+      const q = Math.min(1, Math.hypot(p.getX(i) - x, p.getZ(i) - z) / r);
+      c.set(FLOOR).multiply(warm).lerp(rim, q).toArray(cols, i * 3);
+    }
+    parts.concrete.push(geo.setAttribute('color', new THREE.BufferAttribute(cols, 3)));
   };
   const table = (x, z, standing) => {   // a round table with stools or chairs around it
     const ht = (standing ? 1.05 : 0.74) * m;
@@ -157,30 +169,52 @@ export function createHalls(anisotropy = 8) {
     extras.push(num);
   });
 
-  // ── stands: blocks of two rows back to back, a stand as on the plan (about 3.6 m)
+  // ── stands: blocks of two rows back to back, a stand as on the plan (about 3.6 m). As at the fair (photo): a
+  // tall black drape down the middle of each block, and against it on both sides a row of triangular stands:
+  // an A-frame open toward the aisle, black outside, framed in black, lit from inside (its back a bright panel)
   for (const [px0, px1, py0, py1] of STANDS) {
     const za = Z(px0), zb = Z(px1), xa = X(py1), xb = X(py0), alongZ = px1 - px0 >= py1 - py0;
-    // local (u along the row, v across from the back wall) → world
+    // local (u along the row, v across from the back wall, y up) → world
     const [u0, u1, v0, v1] = alongZ ? [za, zb, xa, xb] : [xa, xb, za, zb], vm = (v0 + v1) / 2;
-    const B = (a0, a1, b0, b1, y0, y1, col) => alongZ ? box(b0, b1, y0, y1, a0, a1, col) : box(a0, a1, y0, y1, b0, b1, col);
-    as('panel', () => B(u0, u1, vm - 0.05 * m, vm + 0.05 * m, 0, 2.5 * m, '#f2f0eb'));      // the shared back wall
+    const B = (a0, a1, b0, b1, y0, y1, col, lit) => alongZ ? box(b0, b1, y0, y1, a0, a1, col, lit) : box(a0, a1, y0, y1, b0, b1, col, lit);
+    // a plank from (ua, ya) to (ub, yb) in the u-y plane, t thick, from depth b0 to b1
+    const plank = (ua, ya, ub, yb, b0, b1, t, col, lit) => {
+      const du = ub - ua, dy = yb - ya, len = Math.hypot(du, dy), uc = (ua + ub) / 2, yc = (ya + yb) / 2, bc = (b0 + b1) / 2, db = Math.abs(b1 - b0);
+      add(alongZ ? new THREE.BoxGeometry(db, t, len).rotateX(Math.atan2(-dy, du)).translate(bc, yc, uc)
+                 : new THREE.BoxGeometry(len, t, db).rotateZ(Math.atan2(dy, du)).translate(uc, yc, bc), col, lit);
+    };
+    B(u0, u1, vm - 0.08 * m, vm + 0.08 * m, 0, 4.6 * m, '#141416');                           // the drape
+    B(u0, u1, vm - 0.2 * m, vm + 0.2 * m, 4.6 * m, 4.95 * m, '#1c1d1f');                      // the truss it hangs from
     const count = Math.max(1, Math.round(Math.max(px1 - px0, py1 - py0) / STAND)), su = (u1 - u0) / count;
+    const apex = 3.9 * m, t = 0.05 * m;
     for (const side of [-1, 1]) for (let i = 0; i < count; i++) {
-      const a0 = u0 + i * su, a1 = a0 + su, d = (side > 0 ? v1 : v0) - vm, col = pick(BOOTH);
+      const a0 = u0 + i * su, a1 = a0 + su, am = (a0 + a1) / 2, d = (side > 0 ? v1 : v0) - vm, col = pick(BOOTH);
       const V = (f0, f1) => side > 0 ? [vm + d * f0, vm + d * f1] : [vm + d * f1, vm + d * f0];   // fraction of the depth
-      const rug = c.set(col).lerp(new THREE.Color('#8a877f'), 0.55).getStyle();
-      as('carpet', () => B(a0, a1, ...V(0, 1), 0, 0.03 * m, rug));                         // carpet
-      as('panel', () => {                                                                      // side walls
-        B(a0, a0 + 0.06 * m, ...V(0, 0.75), 0.03 * m, 2.5 * m, '#f2f0eb');                     // (standing on the carpet)
-        if (i === count - 1) B(a1 - 0.06 * m, a1, ...V(0, 0.75), 0.03 * m, 2.5 * m, '#f2f0eb');
-      });
-      // name band (no names), between the side walls so its ends never share their plane
-      B(a0 + 0.065 * m, i === count - 1 ? a1 - 0.065 * m : a1, ...V(0.02, 0.1), 2.2 * m, 2.6 * m, col);
-      B(a0 + 0.3 * m, a0 + 1.3 * m, ...V(0.72, 0.9), 0, 1.05 * m, rnd() < 0.5 ? '#f7f6f2' : col);   // counter
-      for (let p = 0, np = 1 + (rnd() * 3 | 0); p < np; p++) {                                 // material samples on show
-        const a = a0 + 0.4 * m + rnd() * Math.max(0, su - 1.4 * m), tall = 0.8 + rnd() * 1.2;
-        B(a, a + 0.5 * m + rnd() * 0.5 * m, ...V(0.12, 0.2), 0.3 * m, (0.3 + tall) * m, pick(PRODUCT));
+      const [b0, b1] = V(0.03, 0.88), front = side > 0 ? b1 : b0;
+      as('carpet', () => B(a0 + 0.1 * m, a1 - 0.1 * m, b0, b1, 0, 0.03 * m, '#cfccc6', false));   // its floor, lit
+      // the two sides of the A: black outside, a light lining inside (3 cm in), black frame on the front edges
+      for (const [ua, ub] of [[a0 + 0.05 * m, am], [a1 - 0.05 * m, am]]) {
+        const ou = (ua < ub ? 1 : -1) * apex / Math.hypot(ub - ua, apex) * 0.04 * m;   // 4 cm toward the inside of the A
+        plank(ua, 0, ub, apex, b0, b1, t, '#17181a');
+        plank(ua + ou, 0, ub + ou, apex - 0.04 * m, b0, b1, 0.02 * m, '#b9b5ad', false);
+        plank(ua, 0, ub, apex, front - 0.06 * m, front + 0.06 * m, 0.1 * m, '#0d0d0e');
       }
+      // its back: a bright panel (the stand's own image: its colour, no names), a light strip along its foot
+      const back = side > 0 ? [b0, b0 + 0.04 * m] : [b1 - 0.04 * m, b1];
+      const shape = new THREE.Shape([new THREE.Vector2(a0 + 0.2 * m, 0.03 * m), new THREE.Vector2(a1 - 0.2 * m, 0.03 * m), new THREE.Vector2(am, apex - 0.3 * m)]);
+      const g = new THREE.ExtrudeGeometry(shape, { depth: 0.04 * m, bevelEnabled: false });
+      add(alongZ ? g.rotateY(-Math.PI / 2).translate(back[1], 0, 0) : g.translate(0, 0, back[0]), c.set(col).lerp(new THREE.Color('#ffffff'), 0.15).getStyle(), false);
+      B(a0 + 0.6 * m, a0 + 1.6 * m, ...V(0.62, 0.8), 0.03 * m, 1.05 * m, '#f7f6f2', false);  // counter
+      for (let p = 0, np = 1 + (rnd() * 2 | 0); p < np; p++) {                                // material samples on show
+        const a = am - 0.6 * m + rnd() * 0.8 * m, tall = 0.6 + rnd() * 0.8;
+        B(a, a + 0.4 * m + rnd() * 0.3 * m, ...V(0.18, 0.26), 0.3 * m, (0.3 + tall) * m, pick(PRODUCT), false);
+      }
+    }
+    // a globe lamp on the floor at each end of the block, in a pool of its light
+    for (const ue of [u0 - 1.2 * m, u1 + 1.2 * m]) for (const ve of [v0 + 0.8 * m, v1 - 0.8 * m]) {
+      const [x, z] = alongZ ? [ve, ue] : [ue, ve];
+      pool(x, z, 1.8 * m);
+      add(new THREE.SphereGeometry(0.32 * m, 10, 6).translate(x, 0.32 * m, z), '#fbf6ea', false);
     }
   }
 
@@ -226,7 +260,7 @@ export function createHalls(anisotropy = 8) {
   // to the interactive screen)
   const sw = CFG.zebraStripe * m, zw = CFG.zebraWidth * m;
   for (const [a, b] of [[Z(245), Z(505)], [Z(1655), Z(1770)]])
-    for (let z = a; z + sw <= b; z += 2 * sw) box(-zw / 2, zw / 2, -0.05 * m, -0.015 * m, z, z + sw, '#f4f2ec', false);
+    for (let z = a; z + sw <= b; z += 2 * sw) box(-zw / 2, zw / 2, -0.05 * m, -0.015 * m, z, z + sw, '#f4f2ec');   // (lit: dim like the floor)
 
   // one mesh per texture; the textures average about 0.9, so lift the colour a little to keep the brightness
   const tex = hallSurfaces(), group = new THREE.Group();
