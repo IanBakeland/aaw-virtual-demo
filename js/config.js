@@ -45,6 +45,8 @@ export const CFG = {
   revealIn: 2.2, revealHold: 15, revealOut: 2.2,   // seconds: transition in, showing after letting go, transition out
   hallLight: '#fff0d6',   // the halls' light: a warm white (multiplies every lit surface there)
   hallH: 12,           // the exhibition halls at both ends (halls.js): height to the ceiling
+  hallDim: 0.45,       // how dark the halls are (share of full light): a dark fair, but not as dark as the corridor;
+                       // lamps, globes and the stands' lit interiors stay bright
   // as on the fair's floor plan: the interactive screen (7 × 3 m) against the stands in Hall North, the portal between
   // the green zones in Hall South; distance beyond the corridor's end (m)
   endGap: 9.4, portalGap: 28.3, endWallW: 7, endWallH: 3,
