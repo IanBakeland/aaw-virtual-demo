@@ -43,6 +43,7 @@ js/materials.js   ALL material content + per-category DNA params — the only pl
 js/reveal.js      material reveal on the corridor screens (slots, targets, queue, overlap)
 js/leds.js        white LED lines in the floor along the zebra crossing (broken at the entrance): real light, mirror reflections
 js/halls.js       the two exhibition halls at the ends: stands, bars, seminar room, daylight baked into vertex colours
+js/ledwall.js     ledwall.html: the demo's particles filmed onto simulated LED walls at a chosen pixel pitch (not part of the playable demo)
 js/shapes.js      material shape generators (one per category)
 js/config.js      CFG: every tuning value (counts, forces, radii, budgets)
 js/shaders.js     all GLSL: velShader, posShader, points vertex/fragment (+ lines)

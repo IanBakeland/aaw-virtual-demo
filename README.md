@@ -11,6 +11,8 @@ python3 -m http.server 8000
 ```
 
 Open http://localhost:8000. Add `?n=640` (≈410k) for more density or `?n=256` on slower machines (default 448 → ~200k particles).
+`ledwall.html`: the same particle system shown on simulated LED walls (the tunnel's and the 7 × 3 m wall) at a pixel
+pitch you choose, from far and up close; it films the demo's portal and interactive screen (`js/ledwall.js`).
 
 ## VR (Quest 2, WebXR)
 
