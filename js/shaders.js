@@ -208,6 +208,7 @@ void main(){
 export const pointsVertex = N => /* glsl */`
 uniform sampler2D tPos, tVel, tHome, tNodes;
 uniform float uSize, uPR, uRefDist, uNodes;
+uniform float uPitch, uViewH;     // the portal as an LED matrix: pitch (world units, 0 = smooth), drawing height (px)
 uniform vec2 uFog;
 uniform vec4 uWallAlpha;
 uniform vec3 uShadow, uLight;      // theme: what shadows sink into, highlight colour
@@ -259,10 +260,20 @@ void main(){
   float ring = clamp(echoRings(P.xyz), 0.0, 1.0);            // the echo made visible: crests light up
   col = mix(col, uLight, ring * 0.55);
   col = mix(col, uLight, burst * 0.2);                       // the reveal's swirl lights up a little
-  vec4 mv = modelViewMatrix * vec4(P.xyz, 1.0);
+  // the portal as an LED matrix: each particle lights the LED it falls on (snapped to the grid), drawn as
+  // that LED, a round dot of its real size; where none falls the LED stays dark
+  bool led = w == 2.0 && uPitch > 0.0;
+  vec3 Pd = P.xyz;
+  if (led) {
+    Pd.z = uArch.x + (floor((Pd.z - uArch.x) / uPitch) + 0.5) * uPitch;
+    Pd.y = (floor(Pd.y / uPitch) + 0.5) * uPitch;
+    col = min(col * 1.25, vec3(1.0));
+  }
+  vec4 mv = modelViewMatrix * vec4(Pd, 1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = min(uSize * uPR * look.x * (0.45 + rnd) * (1.0 + mem * 0.7 + glow * 0.5 + ring * 0.5 + burst * 0.25) * (uRefDist / -mv.z),
-                     uSize * uPR * 4.0);                  // close to the camera: grain, not blobs
+  gl_PointSize = led ? max(1.0, uPitch * 0.6 * projectionMatrix[1][1] * 0.5 * uViewH / -mv.z)
+    : min(uSize * uPR * look.x * (0.45 + rnd) * (1.0 + mem * 0.7 + glow * 0.5 + ring * 0.5 + burst * 0.25) * (uRefDist / -mv.z),
+          uSize * uPR * 4.0);                       // close to the camera: grain, not blobs
   float fog = smoothstep(uFog.x, uFog.y, -mv.z);             // far particles fade into the room
   vAlpha = mix(0.85, 0.4, fog) * look.y * uDim * (1.0 - 0.75 * uCalm)
          * (w == 0.0 ? uWallAlpha.x : w == 1.0 ? uWallAlpha.y : w == 2.0 ? uWallAlpha.z : uWallAlpha.w);
