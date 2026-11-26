@@ -170,44 +170,51 @@ export function createHalls(anisotropy = 8) {
   });
 
   // ── stands: blocks of two rows back to back, a stand as on the plan (about 3.6 m). As at the fair (photo): a
-  // tall black drape down the middle of each block, and against it on both sides a row of triangular stands:
-  // an A-frame open toward the aisle, black outside, framed in black, lit from inside (its back a bright panel)
+  // tall black drape down the middle of each block, and against it on both sides a row of stands each like a
+  // book standing on its end, half open: two upright walls ("pages") meeting at a spine against the drape,
+  // spread in a V toward the aisle; black outside, bright inside in the stand's colour, a black frame along
+  // their tops and across the front, so from above each stand is a triangle
   for (const [px0, px1, py0, py1] of STANDS) {
     const za = Z(px0), zb = Z(px1), xa = X(py1), xb = X(py0), alongZ = px1 - px0 >= py1 - py0;
     // local (u along the row, v across from the back wall, y up) → world
     const [u0, u1, v0, v1] = alongZ ? [za, zb, xa, xb] : [xa, xb, za, zb], vm = (v0 + v1) / 2;
     const B = (a0, a1, b0, b1, y0, y1, col, lit) => alongZ ? box(b0, b1, y0, y1, a0, a1, col, lit) : box(a0, a1, y0, y1, b0, b1, col, lit);
-    // a plank from (ua, ya) to (ub, yb) in the u-y plane, t thick, from depth b0 to b1
-    const plank = (ua, ya, ub, yb, b0, b1, t, col, lit) => {
-      const du = ub - ua, dy = yb - ya, len = Math.hypot(du, dy), uc = (ua + ub) / 2, yc = (ya + yb) / 2, bc = (b0 + b1) / 2, db = Math.abs(b1 - b0);
-      add(alongZ ? new THREE.BoxGeometry(db, t, len).rotateX(Math.atan2(-dy, du)).translate(bc, yc, uc)
-                 : new THREE.BoxGeometry(len, t, db).rotateZ(Math.atan2(dy, du)).translate(uc, yc, bc), col, lit);
+    const W = (u, v) => alongZ ? [v, u] : [u, v];   // (u, v) → world [x, z]
+    // an upright wall from (ua, va) to (ub, vb) in plan, t thick, from y0 to y1
+    const upright = (ua, va, ub, vb, y0, y1, t, col, lit) => {
+      const [xa, za] = W(ua, va), [xb, zb] = W(ub, vb), dx = xb - xa, dz = zb - za;
+      add(new THREE.BoxGeometry(Math.hypot(dx, dz), y1 - y0, t).rotateY(Math.atan2(-dz, dx))
+        .translate((xa + xb) / 2, (y0 + y1) / 2, (za + zb) / 2), col, lit);
     };
     B(u0, u1, vm - 0.08 * m, vm + 0.08 * m, 0, 4.6 * m, '#141416');                           // the drape
     B(u0, u1, vm - 0.2 * m, vm + 0.2 * m, 4.6 * m, 4.95 * m, '#1c1d1f');                      // the truss it hangs from
     const count = Math.max(1, Math.round(Math.max(px1 - px0, py1 - py0) / STAND)), su = (u1 - u0) / count;
-    const apex = 3.9 * m, t = 0.05 * m;
+    const ht = 3 * m, t = 0.06 * m;
     for (const side of [-1, 1]) for (let i = 0; i < count; i++) {
       const a0 = u0 + i * su, a1 = a0 + su, am = (a0 + a1) / 2, d = (side > 0 ? v1 : v0) - vm, col = pick(BOOTH);
       const V = (f0, f1) => side > 0 ? [vm + d * f0, vm + d * f1] : [vm + d * f1, vm + d * f0];   // fraction of the depth
-      const [b0, b1] = V(0.03, 0.88), front = side > 0 ? b1 : b0;
-      as('carpet', () => B(a0 + 0.1 * m, a1 - 0.1 * m, b0, b1, 0, 0.03 * m, '#cfccc6', false));   // its floor, lit
-      // the two sides of the A: black outside, a light lining inside (3 cm in), black frame on the front edges
-      for (const [ua, ub] of [[a0 + 0.05 * m, am], [a1 - 0.05 * m, am]]) {
-        const ou = (ua < ub ? 1 : -1) * apex / Math.hypot(ub - ua, apex) * 0.04 * m;   // 4 cm toward the inside of the A
-        plank(ua, 0, ub, apex, b0, b1, t, '#17181a');
-        plank(ua + ou, 0, ub + ou, apex - 0.04 * m, b0, b1, 0.02 * m, '#b9b5ad', false);
-        plank(ua, 0, ub, apex, front - 0.06 * m, front + 0.06 * m, 0.1 * m, '#0d0d0e');
+      const vs = vm + d * 0.08, vf = vm + d * 0.92;                                              // spine, front
+      const spine = [am, vs], corners = [[a0 + 0.12 * m, vf], [a1 - 0.12 * m, vf]];
+      // its floor: the triangle between the pages, lit
+      const tri = [spine, ...corners].map(([u, v]) => W(u, v)), shape = new THREE.Shape(tri.map(([x, z]) => new THREE.Vector2(x, -z)));
+      as('carpet', () => add(new THREE.ExtrudeGeometry(shape, { depth: 0.03 * m, bevelEnabled: false }).rotateX(-Math.PI / 2), '#cfccc6', false));
+      const inside = c.set(col).lerp(new THREE.Color('#ffffff'), 0.2).getStyle();
+      for (const [cu, cv] of corners) {
+        // the page: black outside, its inside (4 cm toward the stand's middle) bright in the stand's colour
+        const du = cu - am, dv = cv - vs, l = Math.hypot(du, dv);
+        let nu = -dv / l, nv = du / l;
+        if (nu * (am - cu) + nv * ((vs + vf) / 2 - (vs + cv) / 2) < 0) { nu = -nu; nv = -nv; }
+        const o = 0.045 * m;
+        upright(am, vs, cu, cv, 0, ht, t, '#17181a');
+        upright(am + nu * o, vs + nv * o, cu + nu * o, cv + nv * o, 0.03 * m, ht - 0.05 * m, 0.02 * m, inside, false);
+        upright(am, vs, cu, cv, ht, ht + 0.1 * m, 0.1 * m, '#0d0d0e');                         // frame along its top
+        upright(cu - 0.05 * m, cv, cu + 0.05 * m, cv, 0, ht + 0.1 * m, 0.1 * m, '#0d0d0e');    // and its front edge
       }
-      // its back: a bright panel (the stand's own image: its colour, no names), a light strip along its foot
-      const back = side > 0 ? [b0, b0 + 0.04 * m] : [b1 - 0.04 * m, b1];
-      const shape = new THREE.Shape([new THREE.Vector2(a0 + 0.2 * m, 0.03 * m), new THREE.Vector2(a1 - 0.2 * m, 0.03 * m), new THREE.Vector2(am, apex - 0.3 * m)]);
-      const g = new THREE.ExtrudeGeometry(shape, { depth: 0.04 * m, bevelEnabled: false });
-      add(alongZ ? g.rotateY(-Math.PI / 2).translate(back[1], 0, 0) : g.translate(0, 0, back[0]), c.set(col).lerp(new THREE.Color('#ffffff'), 0.15).getStyle(), false);
-      B(a0 + 0.6 * m, a0 + 1.6 * m, ...V(0.62, 0.8), 0.03 * m, 1.05 * m, '#f7f6f2', false);  // counter
+      upright(...corners[0], ...corners[1], ht, ht + 0.1 * m, 0.1 * m, '#0d0d0e');            // the frame across the front
+      B(am - 0.5 * m, am + 0.5 * m, ...V(0.6, 0.75), 0.03 * m, 1.05 * m, '#f7f6f2', false);  // counter
       for (let p = 0, np = 1 + (rnd() * 2 | 0); p < np; p++) {                                // material samples on show
-        const a = am - 0.6 * m + rnd() * 0.8 * m, tall = 0.6 + rnd() * 0.8;
-        B(a, a + 0.4 * m + rnd() * 0.3 * m, ...V(0.18, 0.26), 0.3 * m, (0.3 + tall) * m, pick(PRODUCT), false);
+        const a = am - 0.5 * m + rnd() * 0.6 * m, tall = 0.6 + rnd() * 0.8;
+        B(a, a + 0.3 * m + rnd() * 0.2 * m, ...V(0.3, 0.38), 0.3 * m, (0.3 + tall) * m, pick(PRODUCT), false);
       }
     }
     // a globe lamp on the floor at each end of the block, in a pool of its light

@@ -63,7 +63,7 @@ js/hand.js        the visitor's procedural hand (own render pass)
 js/surfaces.js    procedural PBR textures: black plaster, ceiling panels, polished concrete
 js/reveal.js      material reveal on the corridor screens: slots for several visitors, transition, overlap
 js/leds.js        the white LED lines in the floor along the zebra crossing (broken at the entrance only): real light, reflections
-js/halls.js       the two exhibition halls (Kortrijk Xpo halls 4 and 5) at the corridor's ends: traced from the floor plan, built after site and fair photos (dark mood, `hallDim`; triangular A-frame stands lit from inside, black drapes, globe lamps), low detail, baked light; the portal and the interactive screen stand in them
+js/halls.js       the two exhibition halls (Kortrijk Xpo halls 4 and 5) at the corridor's ends: traced from the floor plan, built after site and fair photos (dark mood, `hallDim`; stands like open books standing upright (a V in plan), lit inside, black drapes, globe lamps), low detail, baked light; the portal and the interactive screen stand in them
 js/surfaces.js    (also) the halls' textures: concrete, wall panels, ceiling panels, carpet, stand panels, relief baked in
 js/shapes.js      the material shapes (strata, truss, crystal, facade, weave, grain, growth)
 js/config.js      tuning values (CFG)
