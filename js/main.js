@@ -180,7 +180,6 @@ const pointsMat = new THREE.ShaderMaterial({ ...pointsParams, depthTest: true, u
   ...wallUniforms,
   tPos: { value: null }, tVel: { value: null }, tHome: { value: homeTex },
   uSize: { value: CFG.pointSize }, uPR: { value: renderer.getPixelRatio() },
-  uPitch: { value: CFG.portalPitch / 1000 * CFG.unitsPerMetre }, uViewH: { value: 1 },   // the portal as an LED matrix (?pitch=)
   uCatColor: { value: CATEGORIES.map(c => c.col) },
   tNodes: { value: nodeTex }, uNodes: { value: nodes.length },
   uRefDist: { value: 1 }, uFog: { value: new THREE.Vector2() },
@@ -682,7 +681,6 @@ function resize() {
   fitCamera(innerWidth / innerHeight);
   updateView(Infinity);
   renderer.setSize(innerWidth, innerHeight, false);
-  pointsMat.uniforms.uViewH.value = renderer.domElement.height;
   const dpr = Math.min(CFG.maxPixelRatio, devicePixelRatio);
   overlay.width = innerWidth * dpr; overlay.height = innerHeight * dpr;
   octx.setTransform(dpr, 0, 0, dpr, 0, 0);

@@ -11,8 +11,6 @@ python3 -m http.server 8000
 ```
 
 Open http://localhost:8000. Add `?n=640` (≈410k) for more density or `?n=256` on slower machines (default 448 → ~200k particles).
-Add `?pitch=10` (mm) to see the portal's walls as the LED matrix they are: each particle lights the LED it falls on,
-drawn as a dot of that LED's size, the unlit LEDs as dark dots (`CFG.portalPitch`; e.g. `?pitch=6`, `?pitch=20`).
 
 ## VR (Quest 2, WebXR)
 
