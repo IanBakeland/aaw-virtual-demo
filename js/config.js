@@ -36,7 +36,7 @@ export const CFG = {
   ledGlow: 0.5,         // brightness of the white
   ledCore: 1.2,         // brightness of a line itself
   ledPool: 0.35, ledPoolW: 1.2,   // the pool of light on the floor around each line: strength, width (m)
-  ledLightEvery: VR ? 10 : 2.5, ledLight: VR ? 1.4 : 0.8, ledLightRange: VR ? 7 : 4,   // real light from the lines along the whole corridor: every so many m, intensity, range (m)
+  ledLightEvery: VR ? 20 : 2.5, ledLight: VR ? 2.2 : 0.8, ledLightRange: VR ? 12 : 4,   // real light from the lines along the whole corridor: every so many m, intensity, range (m)
   // light thrown into the corridor by the screens and the portal, and bounced back off the floor
   screenLight: VR ? 0 : 4,   // each screen: an area light the size of the screen, in the colour it shows (0: none, VR)
   portalLight: 5, portalRange: 6,   // the portal: a light inside the tunnel (range in m)
@@ -71,6 +71,7 @@ export const CFG = {
   // (per surface: Wall 1, the corridor screens on Wall 2, portal, interactive screen); away from the wall it
   // fades over windReach metres. Any step counts the same (a slow step in VR too); below windFrom m/s you stand
   windK: [1, 1, 0, 0.3], windShift: 0.6, windPush: 8, windAlong: 1, windReach: 3, windFrom: 0.1,
+  windWake: 3,          // behind you the sweep trails this far (m): a wake, so it shows even when you pass fast
   // the room's surfaces and light (surfaces.js, room.js)
   wallTile: 2.4, floorTile: 3.1,   // metres per texture tile (detail); the colour variation repeats ~4× wider
   beamEvery: 6,         // metres between the beams under the corridor ceiling
@@ -80,7 +81,7 @@ export const CFG = {
   ceilingCone: 1.05,    // half-angle of their soft cone (radians)
   maxPixelRatio: 1.5,   // render resolution cap on high-DPI screens: the lit room is fill-heavy (2× ≈ 15% slower)
   exposure: 1.25,       // tone mapping (ACES) of the room's materials; the particles keep their own colours
-  pointSize: 2.3,
+  pointSize: VR ? 3.2 : 2.3,   // (VR: 8× fewer particles, so each a little larger: the screens read as full)
   // fluid: the web slowly folds like fabric (fold), with turbulence on top (flow)
   fold: 1.1,            // how far the web folds away from its rest shape
   foldScale: 0.33,      // size of the folds (smaller = bigger folds)

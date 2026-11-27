@@ -136,7 +136,7 @@ const vu = velVar.material.uniforms;
 Object.assign(vu, wallUniforms, {
   uDt: { value: 0.016 }, tHome: { value: homeTex },
   uHand: { value: [new THREE.Vector4(), new THREE.Vector4()] },
-  uWalker: { value: new THREE.Vector4(0, 0, 0, CFG.windReach * CFG.unitsPerMetre) }, uWalkerVel: { value: new THREE.Vector3() }, uWindK: { value: new THREE.Vector4() }, uWind: { value: new THREE.Vector2(CFG.windPush, CFG.windAlong * CFG.unitsPerMetre) },
+  uWalker: { value: new THREE.Vector4(0, 0, 0, CFG.windReach * CFG.unitsPerMetre) }, uWalkerVel: { value: new THREE.Vector3() }, uWindK: { value: new THREE.Vector4() }, uWind: { value: new THREE.Vector3(CFG.windPush, CFG.windAlong * CFG.unitsPerMetre, CFG.windWake * CFG.unitsPerMetre) },
   uHandVel: { value: [new THREE.Vector3(), new THREE.Vector3()] },
   uFold: { value: CFG.fold }, uFoldScale: { value: CFG.foldScale }, uFoldSpeed: { value: CFG.foldSpeed },
   uNoiseScale: { value: CFG.noiseScale }, uNoiseSpeed: { value: CFG.noiseSpeed }, uFlow: { value: CFG.flow },
