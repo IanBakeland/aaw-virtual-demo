@@ -23,11 +23,13 @@ const AREAS = [   // [x0, x1, z0, z1], world units
   [-arch.R + r, arch.R - r, az0 - r - 0.01, az1 + r + 0.01],   // through the portal
   ...HALLS.map(h => [h.x0 + r, h.x1 - r, h.z0 + r, h.z1 - r]),   // the exhibition halls (through the stands: low detail)
 ];
-// Solid things standing in those areas, kept bodyRadius away: the portal's two walls and the interactive
+// Solid things standing in those areas, kept bodyRadius away: the portal's two walls and its mouths, the interactive
 // screen's wall (both stand in the halls). Through the portal you still walk, between its walls.
 const ri = arch.R + 0.04 * k, ro = ri + arch.frame, wallT = 0.3;   // (wallT: the screen's wall, as in roomSolids)
+const [mw, , mt] = CFG.portalMouth.map(v => v * k);
 const SOLIDS = [
   [-ro - r, -ri + r, az0 - r, az1 + r], [ri - r, ro + r, az0 - r, az1 + r],   // the portal's walls
+  ...[[az0 - mt, az0], [az1, az1 + mt]].flatMap(([a, b]) => [[-ro - mw - r, -ri + r, a - r, b + r], [ri - r, ro + mw + r, a - r, b + r]]),   // its mouths
   [-endW / 2 - r, endW / 2 + r, zEnd - r, zEnd + wallT + r],                  // the interactive screen's wall
 ];
 const inside = (x, z) => ([x0, x1, z0, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1;

@@ -28,6 +28,8 @@ export const CFG = {
   // the portal at one end (client meeting 02): a box tunnel of Matrix frames, LED walls left and right, a
   // reflective foil as its ceiling. No interaction: only the particle system.
   portalW: 3, portalH: 2.5, portalDepth: 3, portalFrame: 0.12,   // inside width (not decided yet: 3 m assumed), height, depth, frame
+  portalMouth: [0.9, 0.5, 0.2],   // its way in and out at both ends: a front reaching this far beside and above the tunnel, this thick (m)
+  portalLine: 0.035,              // the white light line framing each opening and crossing the floor under it (m)
   // white LED lines in the floor along both sides of the zebra crossing (leds.js)
   ledInset: 0.3,              // metres between the zebra crossing's edge and the lines
   ledBreak: 2.5,              // metres: the gap in the line on the entrance side (its width), so the way in stays open

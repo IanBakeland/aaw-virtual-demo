@@ -234,6 +234,8 @@ export function roomSolids(anisotropy = 8) {
     screen: new THREE.MeshStandardMaterial({ color: 0x060607, roughness: 0.28, ...behind(0.5, 1), side: THREE.DoubleSide }),
     frame: new THREE.MeshStandardMaterial({ color: 0x2c2d31, roughness: 0.45, metalness: 0.6, ...behind(0.75, 1.5) }),
     portal: new THREE.MeshStandardMaterial({ color: 0x3d4140, roughness: 0.55, metalness: 0.3, ...behind(0.5, 1) }),
+    mouth: new THREE.MeshStandardMaterial({ color: 0x101013, roughness: 0.8, metalness: 0.1 }),   // the portal's fronts: matte black
+    light: new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 1, 1).multiplyScalar(CFG.ledGlow * CFG.ledCore), toneMapped: false }),
     curtain: new THREE.MeshStandardMaterial({ color: 0x0e0e11, roughness: 0.3, transparent: true, opacity: 0.9 }),
     // black theatre velvet: matte, with a soft sheen on the folds
     drape: CFG.vr ? new THREE.MeshStandardMaterial({ color: 0x0b0b0d, roughness: 0.92 })   // headset: no sheen (it covers every wall)
@@ -326,6 +328,20 @@ export function roomSolids(anisotropy = 8) {
     color: 0x0c0c0f, ...behind(0.5, 1), stencilWrite: true, stencilRef: 3, stencilZPass: THREE.ReplaceStencilOp }));
   foil.position.set(0, ph - 0.01, az);
   group.add(foil);
+  // Its mouths, the way in and the way out: at both ends a matte black front around the opening, wider and
+  // taller than the tunnel (it hides the frames), and a thin white light line framing the opening and
+  // crossing the floor under it, white as the LED lines in the corridor's floor
+  const [mw, mh, mt] = CFG.portalMouth.map(v => v * k), lw = CFG.portalLine * k, xo = ro + mw, yo = ph + frame + mh;
+  for (const [za, zb, face] of [[z0 - mt, z0, z0 - mt], [z1, z1 + mt, z1 + mt]]) {
+    const out = Math.sign(face - az), f0 = Math.min(face, face + out * 0.004 * k), f1 = Math.max(face, face + out * 0.004 * k);
+    for (const s of [-1, 1]) {
+      box(s > 0 ? ri : -xo, s > 0 ? xo : -ri, 0, yo, za, zb, mats.mouth);                   // beside the opening
+      box(s > 0 ? ri : -ri - lw, s > 0 ? ri + lw : -ri, 0, ph + lw, f0, f1, mats.light);    // its side lines
+    }
+    box(-ri, ri, ph, yo, za, zb, mats.mouth);                                                 // above it
+    box(-ri - lw, ri + lw, ph, ph + lw, f0, f1, mats.light);                                  // its top line
+    box(-ri, ri, 0, 0.004 * k, Math.min(face, face - out * lw), Math.max(face, face - out * lw), mats.light);   // across the floor
+  }
 
   // The roof: flat side ceilings either side of a translucent barrel vault down the middle (daylight, or
   // covered for the event, CFG.skylightCovered), its
