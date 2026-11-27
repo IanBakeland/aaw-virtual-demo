@@ -69,8 +69,8 @@ uniform float uDt;
 uniform sampler2D tHome;
 uniform vec4 uHand[2];       // xyz = position, w = 0 none · 1 there (stirs; only on the touch wall)
 uniform vec4 uWalker;        // the walking visitor: xyz = body position, w = reach of their wind
-uniform vec3 uWalkerVel;     // their walking velocity
-uniform vec4 uWindK;         // how strongly they carry the particles along, per surface (0 when standing or not walking)
+uniform vec3 uWalkerVel;     // their walking direction × windShift
+uniform vec4 uWindK;         // how strongly they carry the cloud along, per surface (0 when standing or not walking)
 uniform vec3 uHandVel[2];
 uniform float uFold, uFoldScale, uFoldSpeed, uNoiseScale, uNoiseSpeed, uFlow, uHomeK, uDrag, uMaxSpeed;
 uniform float uRadius, uStir;
@@ -114,9 +114,17 @@ void main(){
 
   // rest shape: home displaced by slow, coherent noise → folding sheets
   vec3 ft = vec3(uTime * uFoldSpeed, 0.0, uTime * uFoldSpeed * 0.7);
-  vec3 rest = home + snoise3(home * uFoldScale + ft) * fold
+  // the visitor walking by carries the cloud along: near them it slides up to windShift in their direction
+  // and churns, so it stays on its screen (a TV is only 1.9 m wide); when they stop it springs back.
+  // Fading with distance (vertical distance counts half, so it reaches the whole height of the wall beside them).
+  vec3 dw = p - uWalker.xyz;
+  dw.y *= 0.5;
+  float carry = (w == 0.0 ? uWindK.x : w == 1.0 ? uWindK.y : w == 2.0 ? uWindK.z : uWindK.w)
+              * exp(-dot(dw, dw) / (uWalker.w * uWalker.w));
+  vec3 rest = home + uWalkerVel * carry
+                   + snoise3(home * uFoldScale + ft) * fold
                    + snoise3(home * uFoldScale * 2.3 + 11.0 + ft * 1.6) * fold * 0.35;
-  vec3 f = curl(p * uNoiseScale + vec3(0.0, 0.0, uTime * uNoiseSpeed)) * flow;
+  vec3 f = curl(p * uNoiseScale + vec3(0.0, 0.0, uTime * uNoiseSpeed)) * flow * (1.0 + carry);
   f += (rest - p) * homeK;
 
   // hands on the touch wall stir the fluid
@@ -124,13 +132,6 @@ void main(){
     if (uHand[i].w < 0.5) continue;
     f += uHandVel[i] * (1.0 - smoothstep(0.0, uRadius, length(uHand[i].xyz - p))) * uStir;
   }
-
-  // the visitor walking by carries the particles along: they take on the visitor's velocity (never more),
-  // fading with distance (vertical distance counts half, so it reaches the whole height of the wall beside them)
-  vec3 dw = p - uWalker.xyz;
-  dw.y *= 0.5;
-  float wk = w == 0.0 ? uWindK.x : w == 1.0 ? uWindK.y : w == 2.0 ? uWindK.z : uWindK.w;
-  f += (uWalkerVel - v) * wk * exp(-dot(dw, dw) / (uWalker.w * uWalker.w));
 
   v += f * uDt;
   v *= exp(-uDrag * uDt);
@@ -184,11 +185,13 @@ void main(){
   float t = clamp(0.35 + 0.6 * rnd + 0.35 * dot(dir, normalize(vec3(-0.4, 0.7, 0.55))), 0.0, 1.0);
   vec3 col = mix(mix(base, uShadow, uShadowMix), base * uBoost, t);
   col = mix(col, uLight, clamp(length(V.xyz) * 0.06, 0.0, 0.3));   // highlights: blanc ivoire
+  float rush = smoothstep(2.5, 6.0, length(V.xyz));          // carried along by someone passing: brighter, larger
+  col = mix(col, uLight, rush * 0.35);
   col = mix(col, base * 1.25, mem * 0.5);                    // remembered materials glow
   col = mix(col, uLight, glow * 0.4);                        // touched, or glowing in its twin (the portal)
   vec4 mv = modelViewMatrix * vec4(P.xyz, 1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = min(uSize * uPR * (0.45 + rnd) * (1.0 + mem * 0.7 + glow * 0.5) * (uRefDist / -mv.z),
+  gl_PointSize = min(uSize * uPR * (0.45 + rnd) * (1.0 + mem * 0.7 + glow * 0.5 + rush * 0.4) * (uRefDist / -mv.z),
                      uSize * uPR * 4.0);                  // close to the camera: grain, not blobs
   float fog = smoothstep(uFog.x, uFog.y, -mv.z);             // far particles fade into the room
   vAlpha = mix(0.85, 0.4, fog) * uDim * (1.0 - 0.75 * uCalm)
