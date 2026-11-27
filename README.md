@@ -29,7 +29,7 @@ a hand model that follows your fingers (the WebXR generic hand, skin colour `CFG
   stirs, `CFG.touchDepth` or through it touches); a ray from afar does nothing there.
 - **controllers** show as hands too (pointing along the ray): the **trigger** (or the grip) is the press, also
   for the touch wall within 1 m; the **left stick** walks where you look (`CFG.xrWalkSpeed`, 2 m/s, sliding
-  along walls), the **right stick** turns in 30° steps (`CFG.xrTurn`).
+  along walls), the **right stick** turns smoothly, up to 90°/s (`CFG.xrTurn`).
 - **pinch on the floor, let go** = step there (a ring shows where; `CFG.teleportReach`, 8 m). You can also just walk
   in your play area.
 - Clicking *ENTER VR* also turns the sound on. Keys (E, T, R, …) still work from a keyboard on the page, not from

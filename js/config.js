@@ -67,7 +67,7 @@ export const CFG = {
   // VR (xr.js): the headset's render resolution (1 = the browser's default; lower = faster, blurrier),
   // how far a pinch on the floor can take you (m)
   xrScale: 1, teleportReach: 8,
-  xrWalkSpeed: 2, xrTurn: 30,   // VR controllers: left stick walks (m/s), right stick turns in steps (degrees)
+  xrWalkSpeed: 2, xrTurn: 90,   // VR controllers: left stick walks (m/s), right stick turns smoothly (degrees per second, full push)
   xrHand: '#f1d3bf', xrHandGlow: 0.18,   // your hand in VR: skin colour, how much it lights itself in the dark corridor
   wind: 1.1, windReach: 3,      // walking past moves the particles like a breeze: strength, reach (metres)
   // the room's surfaces and light (surfaces.js, room.js)
