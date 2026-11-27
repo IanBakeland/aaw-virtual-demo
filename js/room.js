@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CFG } from './config.js';
 import { player } from './state.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { plaster, panels, concrete, boxWorldUV } from './surfaces.js';
 
 // ─── The room: a black corridor between a portal and an interactive screen ──
@@ -385,6 +386,19 @@ export function roomSolids(anisotropy = 8) {
   const zebra = new THREE.InstancedMesh(new THREE.BoxGeometry(CFG.zebraWidth * k, 0.004 * k, sw0).translate(0, 0.002 * k, 0), mats.paint, stripes.length);
   stripes.forEach((z, i) => zebra.setMatrixAt(i, new THREE.Matrix4().makeTranslation(0, 0, z)));
   group.add(zebra);
+  // one draw call per material instead of one per box: the plain solid pieces merged (a headset draws each
+  // twice, once per eye); what draws specially (mirrors, foil, curtain, instances) stays as it is
+  const byMat = new Map();
+  for (const m of group.children)
+    if (m.isMesh && !m.isInstancedMesh && !m.renderOrder && !m.material.transparent && !m.material.stencilWrite)
+      byMat.set(m.material, [...(byMat.get(m.material) ?? []), m]);
+  for (const [mat, list] of byMat) {
+    if (list.length < 2) continue;
+    const merged = mergeGeometries(list.map(m => { m.updateMatrix(); return m.geometry.clone().applyMatrix4(m.matrix); }));
+    if (!merged) continue;   // pieces with different attributes stay apart
+    for (const m of list) group.remove(m);
+    group.add(new THREE.Mesh(merged, mat));
+  }
   let fixture = '#ffffff', lit = CFG.houseLights > 0;
   return { group, fixtures,
     setTheme(room) {

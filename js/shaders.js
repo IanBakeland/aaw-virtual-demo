@@ -66,7 +66,7 @@ uniform sampler2D tHome;
 uniform vec4 uHand[2];       // xyz = position, w = 0 none · 1 there (stirs; only on the touch wall)
 uniform vec4 uWalker;        // the walking visitor: xyz = body position, w = reach of their wind
 uniform vec3 uWalkerVel;     // their walking direction × windShift
-uniform vec2 uWind;          // the sweep: its push, its half-width along the wall
+uniform vec3 uWind;          // the sweep: its push, its width along the wall, its wake behind the visitor
 uniform vec4 uWindK;         // how strongly they carry the cloud along, per surface (0 when standing or not walking)
 uniform vec3 uHandVel[2];
 uniform float uFold, uFoldScale, uFoldSpeed, uNoiseScale, uNoiseSpeed, uFlow, uHomeK, uDrag, uMaxSpeed;
@@ -95,17 +95,17 @@ void main(){
 
   // rest shape: home displaced by slow, coherent noise → folding sheets
   vec3 ft = vec3(uTime * uFoldSpeed, 0.0, uTime * uFoldSpeed * 0.7);
-  // the visitor walking by sweeps over the cloud: a band as wide as windAlong, right where they are (a little
-  // behind), moves along the wall with them and pushes the particles in it their way, so the sweep travels
-  // across the screen with them; behind it the particles drift back. Only the distance along the wall counts
-  // for the band (the whole height of the wall beside them); away from the wall it fades over windReach.
+  // the visitor walking by sweeps over the cloud: a band right where they are, short ahead of them (half of
+  // windAlong) and trailing far behind (uWind.z), moves along the wall with them and pushes the particles in it
+  // their way, so the sweep travels across the screen with them and leaves a wake (also when they pass fast);
+  // behind it the particles drift back. Only the distance along the wall counts for the band (the whole height
+  // of the wall beside them); away from the wall it fades over windReach.
   vec3 wd = uWalkerVel / max(length(uWalkerVel), 1e-4);
-  vec3 dw = p - (uWalker.xyz - wd * uWind.y * 0.4), nw = surfNormal(p, w);
-  float across = dot(dw, nw);
-  vec3 along = dw - nw * across;
-  along.y = 0.0;
+  vec3 dw = p - uWalker.xyz, nw = surfNormal(p, w);
+  float across = dot(dw, nw), ahead = dot(dw - nw * across, wd);
+  float reach = ahead > 0.0 ? uWind.y * 0.5 : uWind.z;
   float carry = (w == 0.0 ? uWindK.x : w == 1.0 ? uWindK.y : w == 2.0 ? uWindK.z : uWindK.w)
-              * exp(-dot(along, along) / (uWind.y * uWind.y) - across * across / (uWalker.w * uWalker.w));
+              * exp(-ahead * ahead / (reach * reach) - across * across / (uWalker.w * uWalker.w));
   vec3 rest = home + uWalkerVel * carry
                    + snoise3(home * uFoldScale + ft) * fold
                    + snoise3(home * uFoldScale * 2.3 + 11.0 + ft * 1.6) * fold * 0.35;
