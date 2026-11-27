@@ -177,10 +177,11 @@ export function updateCamera(dt) {
     const bob = Math.sin(player.stride * 2.2) * 0.035 * Math.min(1, player.vel.length());
     want.copy(player.pos).y += bob;
     wantQ.setFromEuler(eyes.set(player.pitch, player.yaw, 0));
-    if (arrived) k = 1;
+    let kq = k;   // mouse moves come in uneven bursts per frame: the eyes ease after them instead of jumping
+    if (arrived) { k = 1; kq = 1 - Math.exp(-dt * CFG.lookSmooth); }
     else if (camera.position.distanceTo(want) < 0.05 && camera.quaternion.angleTo(wantQ) < 0.01) arrived = true;
     camera.position.lerp(want, k);
-    camera.quaternion.slerp(wantQ, k);
+    camera.quaternion.slerp(wantQ, kq);
     camera.updateMatrixWorld();
     ROOM.refDist += (v.refDist - ROOM.refDist) * k;
     ROOM.farDepth += (v.farDepth - ROOM.farDepth) * k;

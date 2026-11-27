@@ -160,7 +160,7 @@ Object.assign(vu, wallUniforms, {
   ...touch.uniforms,
 });
 Object.assign(posVar.material.uniforms, wallUniforms, { uDt: vu.uDt, tHome: vu.tHome });
-window.dataWeb = { CFG, uniforms: vu, reveals, player, leds, scene, get portal() { return portal; }, get fps() { return fps; }, renderer };   // live tuning from the console, e.g. dataWeb.uniforms.uFlow.value = 1
+window.dataWeb = { CFG, uniforms: vu, reveals, player, leds, scene, get portal() { return portal; }, get fps() { return fps; }, renderer, camera };   // live tuning from the console, e.g. dataWeb.uniforms.uFlow.value = 1
 const gpuErr = gpu.init();
 if (gpuErr) setMsg('GPU simulation failed: ' + gpuErr);
 
