@@ -70,6 +70,7 @@ uniform sampler2D tHome;
 uniform vec4 uHand[2];       // xyz = position, w = 0 none · 1 there (stirs; only on the touch wall)
 uniform vec4 uWalker;        // the walking visitor: xyz = body position, w = reach of their wind
 uniform vec3 uWalkerVel;     // their walking direction × windShift
+uniform float uWindPush;     // the gusts' push
 uniform vec4 uWindK;         // how strongly they carry the cloud along, per surface (0 when standing or not walking)
 uniform vec3 uHandVel[2];
 uniform float uFold, uFoldScale, uFoldSpeed, uNoiseScale, uNoiseSpeed, uFlow, uHomeK, uDrag, uMaxSpeed;
@@ -114,18 +115,22 @@ void main(){
 
   // rest shape: home displaced by slow, coherent noise → folding sheets
   vec3 ft = vec3(uTime * uFoldSpeed, 0.0, uTime * uFoldSpeed * 0.7);
-  // the visitor walking by carries the cloud along: near them it slides up to windShift in their direction
-  // and churns, so it stays on its screen (a TV is only 1.9 m wide); when they stop it springs back.
-  // Fading with distance (vertical distance counts half, so it reaches the whole height of the wall beside them).
+  // the visitor walking by takes a wind along: near them the cloud slides up to windShift their way and gusts
+  // run through it in their direction (waves of pushes), so it streams yet stays on its screen (a TV is only
+  // 1.9 m wide); when they stop it springs back. Fading with distance (vertical distance counts half, so it
+  // reaches the whole height of the wall beside them).
   vec3 dw = p - uWalker.xyz;
   dw.y *= 0.5;
   float carry = (w == 0.0 ? uWindK.x : w == 1.0 ? uWindK.y : w == 2.0 ? uWindK.z : uWindK.w)
               * exp(-dot(dw, dw) / (uWalker.w * uWalker.w));
-  vec3 rest = home + uWalkerVel * carry
+  vec3 wd = uWalkerVel / max(length(uWalkerVel), 1e-4);
+  float gust = 0.5 + 0.5 * sin(dot(home, wd) * 2.0 - uTime * 5.0 + fract(seed * 3.1) * 0.8);
+  vec3 rest = home + uWalkerVel * carry * (0.6 + 0.4 * gust)
                    + snoise3(home * uFoldScale + ft) * fold
                    + snoise3(home * uFoldScale * 2.3 + 11.0 + ft * 1.6) * fold * 0.35;
   vec3 f = curl(p * uNoiseScale + vec3(0.0, 0.0, uTime * uNoiseSpeed)) * flow * (1.0 + carry);
   f += (rest - p) * homeK;
+  f += wd * carry * gust * uWindPush;
 
   // hands on the touch wall stir the fluid
   for (int i = 0; i < 2; i++) {
@@ -185,8 +190,8 @@ void main(){
   float t = clamp(0.35 + 0.6 * rnd + 0.35 * dot(dir, normalize(vec3(-0.4, 0.7, 0.55))), 0.0, 1.0);
   vec3 col = mix(mix(base, uShadow, uShadowMix), base * uBoost, t);
   col = mix(col, uLight, clamp(length(V.xyz) * 0.06, 0.0, 0.3));   // highlights: blanc ivoire
-  float rush = smoothstep(2.5, 6.0, length(V.xyz));          // carried along by someone passing: brighter, larger
-  col = mix(col, uLight, rush * 0.35);
+  float rush = smoothstep(2.0, 5.5, length(V.xyz));          // blown along by someone passing: brighter, larger
+  col = mix(col, uLight, rush * 0.45);
   col = mix(col, base * 1.25, mem * 0.5);                    // remembered materials glow
   col = mix(col, uLight, glow * 0.4);                        // touched, or glowing in its twin (the portal)
   vec4 mv = modelViewMatrix * vec4(P.xyz, 1.0);
