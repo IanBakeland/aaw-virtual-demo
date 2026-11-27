@@ -28,7 +28,7 @@ export const CFG = {
   // the portal at one end (client meeting 02): a box tunnel of Matrix frames, LED walls left and right, a
   // reflective foil as its ceiling. Grab a material on it and it builds itself out of that material.
   portalW: 3, portalH: 2.5, portalDepth: 3, portalFrame: 0.12,   // inside width (not decided yet: 3 m assumed), height, depth, frame
-  archEcho: 8,          // seconds it shows a material chosen on it or on the interactive screen (at the other end)
+  archEcho: 8,          // seconds it shows a material chosen on the interactive screen (at the other end)
   // white LED lines in the floor along both sides of the zebra crossing (leds.js)
   ledInset: 0.3,              // metres between the zebra crossing's edge and the lines
   ledBreak: 2.5,              // metres: the gap in the line on the entrance side (its width), so the way in stays open
@@ -40,10 +40,6 @@ export const CFG = {
   screenLight: VR ? 0 : 4,   // each screen: an area light the size of the screen, in the colour it shows (0: none, VR)
   portalLight: 5, portalRange: 6,   // the portal: a light inside the tunnel (range in m)
   bounce: 0.9,          // light bouncing off the lit floor: lifts the curtains and the ceiling a little
-  // material reveal on the corridor screens (reveal.js)
-  revealRadius: 3,      // metres: two selections closer than this on a screen are the same one
-  revealDwell: 1,       // seconds of holding before the screen changes
-  revealIn: 2.2, revealHold: 15, revealOut: 2.2,   // seconds: transition in, showing after letting go, transition out
   hallLight: '#fff0d6',   // the halls' light: a warm white (multiplies every lit surface there)
   hallH: 12,           // the exhibition halls at both ends (halls.js): height to the ceiling
   hallDim: 0.45,       // how dark the halls are (share of full light): a dark fair, but not as dark as the corridor;
@@ -93,18 +89,11 @@ export const CFG = {
   drag: 2.2,
   maxSpeed: 7,
   filamentShare: 0.4,   // share of particles on the bridges between neighbouring categories
-  // the two screens of a pair react to each other, and so do the interactive screen and the portal
-  echo: 0.6,            // how strongly a touched material glows in its twin (opposite screen, or the portal)
-  echoRipple: 3,        // strength of the rings spreading opposite a hand
-  // hands
-  handRadius: 1.3,      // world units: particles this close are picked up
-  grab: 2.6,            // how fast particles attach per second
-  release: 0.26,        // how fast they let go (≈ 4 s of following)
-  followK: 7,
+  echo: 0.6,            // how strongly a material touched on the interactive screen glows in its twin, on the portal
+  // hands (only on the touch wall)
+  handRadius: 1.3,      // world units: particles this close are stirred
   stir: 2.0,            // hand motion pushes the fluid
-  orbitOpen: 1.2, orbitPinch: 0.28,
   handSmooth: 0.45,
-  pickDist: 1.6,        // world units: how close a pinch must be to a material to open it
   // the interactive screen is a touch wall: it senses who stands in front of it and reacts only to a real touch (metres, seconds)
   senseDist: 3,         // someone this close in front of it is sensed: the call to touch it appears in front of them
   touchReach: 3,        // walking: your hand reaches the wall from this far (eye to the spot touched); further away it's only seen

@@ -69,11 +69,9 @@ manifest.webmanifest, sw.js, icons/   the installable app: name + icon, offline 
 quest-app/        builds the Quest app (APK) with Bubblewrap: build.sh, twa-manifest.json
 js/hand.js        the visitor's procedural hand (own render pass)
 js/surfaces.js    procedural PBR textures: black plaster, ceiling panels, polished concrete
-js/reveal.js      material reveal on the corridor screens: slots for several visitors, transition, overlap
 js/leds.js        the white LED lines in the floor along the zebra crossing (broken at the entrance only): real light, reflections
 js/halls.js       the two exhibition halls (Kortrijk Xpo halls 4 and 5) at the corridor's ends: traced from the floor plan, built after site and fair photos (dark mood, `hallDim`; stands like open books standing upright (a V in plan), lit inside, black drapes, globe lamps), low detail, baked light; the portal and the interactive screen stand in them
 js/surfaces.js    (also) the halls' textures: concrete, wall panels, ceiling panels, carpet, stand panels, relief baked in
-js/shapes.js      the material shapes (strata, truss, crystal, facade, weave, grain, growth)
 js/config.js      tuning values (CFG)
 js/shaders.js     GLSL: simulation + particle rendering
 js/sound.js       Web Audio ambience (optional)
@@ -94,7 +92,7 @@ projectors and cameras along the whole corridor are too expensive):
 - **Screens**: four 85" TVs on Wall 2, the exit wall (a pair side by side in each half, 10 cm apart,
   1.88 × 1.06 m each, centre at about 1.5 m, never in front of the exit), each
   with a **mirror** the same size opposite it on Wall 1 (real reflections of the particles and the LED lines).
-  Holding on a screen for 1 s turns the whole screen into the nearest material (the Option C shapes).
+  They don't answer a hand: walking past, their particles are carried along with you (`CFG.windK`).
 - **LED lines** (`leds.js`): one long white LED strip flush in the floor along each side of the zebra crossing
   (`ledInset`), from the portal to the interactive screen, the one on the entrance side broken there (`ledBreak`, 2.5 m) so the way
   in stays open; the line along the emergency exit runs through. They burn bright (`ledCore`) with a soft pool of light on the
@@ -103,10 +101,9 @@ projectors and cameras along the whole corridor are too expensive):
 - **The portal** (client meeting 02: a box tunnel of Matrix frames across one end, `ROOM.arch`; `portalW` 3 m
   (width not decided yet), `portalH` 2.5 m, `portalDepth` 3 m): LED walls left and right, a reflective foil as
   its ceiling. The particles live on both LED walls; the foil shows them mirrored (stencil 3, `foilDim`), so the
-  tunnel looks twice as high. The hand works
-  here as on the interactive screen: pressing gathers the particles around it, clicking a material opens its
-  card and the particles settle into blocks of that material, like the stones of a wall (block length and rows
-  per category: `arch` in `materials.js`), while the card is held and `archEcho` seconds after. A material opened on the interactive screen shows here too. Walking through it, its
+  tunnel looks twice as high. No interaction: only the particle system. A card chosen on the interactive
+  screen makes its particles settle into blocks of that material, like the stones of a wall (block length and rows
+  per category: `arch` in `materials.js`), for `archEcho` seconds. Walking through it, its
   chord sounds overhead. It no longer builds itself just because someone walks up.
 - **The interactive screen** (7 × 3 m) across the other end is a **touch wall** (`touchwall.js`, after the
   storyboard): no gestures from afar, you have to stand at it. Whoever is sensed in front of it (`senseDist`
@@ -120,8 +117,7 @@ projectors and cameras along the whole corridor are too expensive):
 - **Sound**: the listener follows the camera, so every station is its own speaker. Each category has its own
   timbre (`bell` in `materials.js`: wood short and warm, metal long and bright, glass high).
 - **Emergency mode** (`E`): steady white LED light, brighter ceiling lights, screens dimmed, sound off.
-- **Light in the dark corridor**: the screens are the main light. Each throws the colour it shows (or the
-  revealed material's) across the floor and onto the curtains opposite (an area light the size of the screen,
+- **Light in the dark corridor**: the screens are the main light. Each throws the colour it shows across the floor and onto the curtains opposite (an area light the size of the screen,
   `screenLight`), so does the interactive screen, and the portal lights its passage in its material's colour
   (`portalLight`). Light on the floor bounces back up (`bounce`, white as the LED lines), lifting the
   curtains and the ceiling. The mirrors are unlit: they show only their reflection (of the corridor screens).
@@ -175,8 +171,8 @@ How it fits in:
   the beams. Each has a wide, soft cone straight down that reaches both walls at an angle (showing the
   plaster) and leaves pools on the floor without burning the ceiling. The 6 around where
   you look are lit (`CFG.ceilingLights`), fading in and out as you walk; further away the fog takes over.
-- **No light from the projection**: the particles don't cast coloured light onto the walls, so touching or
-  revealing a material never puts a light on it; the walls are lit by the ceiling lights only.
+- **No light from the projection**: the particles don't cast coloured light onto the walls, so touching a material
+  never puts a light on it; the walls are lit by the ceiling lights only.
 - **Fill**: a hemisphere light (`CFG.ambient`); from below it stands in for light bounced off the floor, which
   keeps the ceiling's panels and seams readable. Ambient occlusion maps (pits, pores, seams) give the texture
   depth in that soft light.
@@ -221,9 +217,9 @@ is the hand (in VR your own hands, see above), the controls are in the hint at t
 
 ## Known limitations
 
-- VR was tested with a simulated WebXR session in a desktop browser (camera, rays, pinch, reveal, teleport, card,
+- VR was tested with a simulated WebXR session in a desktop browser (camera, rays, pinch, teleport,
   leaving VR), not yet on a Quest: fps in the headset, the look of the lighter profile and real hand tracking
-  are unmeasured. The material names over a revealed screen and the hold ring (page overlay) don't show in VR.
+  are unmeasured.
 - Pointer lock only starts on a real click (browsers refuse it otherwise), and Chrome refuses it for about a
   second after Esc; a refused lock falls back to clicks-as-presses briefly, twice refused it stays that way
   (right-drag to look).

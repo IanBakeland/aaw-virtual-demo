@@ -31,7 +31,6 @@ ROOM.stations = [[-1, 1], [-1, -1], [1, -1], [1, 1]].map(([s, o]) => {   // half
   return { z, a0: z + ROOM.front - ROOM.screen.w / 2, a1: z + ROOM.front + ROOM.screen.w / 2,
     b0: ROOM.screen.y, b1: ROOM.screen.y + ROOM.screen.h };
 });
-export const stationAt = z => ROOM.stations.reduce((a, b) => Math.abs(b.z - z) < Math.abs(a.z - z) ? b : a);
 // The portal (ROOM.arch, named after its first shape): a box tunnel across the corridor's end. Its LED
 // surface runs up the left wall and, past the foil ceiling, down the right one: a = distance along that
 // profile (0 at the left foot), b = depth (0 at the corridor side). R = half the inside width, h = height.
