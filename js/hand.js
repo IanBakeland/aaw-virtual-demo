@@ -19,18 +19,10 @@ const FINGERS = [   // knuckle x, length of the three segments, radius
   [0.11, [0.44, 0.29, 0.22], 0.105], [0.32, [0.34, 0.23, 0.19], 0.095],
 ];
 
-export function createHand() {
-  const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xfff4e6, 0x26262e, 1.8));
-  const key = new THREE.DirectionalLight(0xffffff, 1.3);
-  key.position.set(-1, 2, 1.5);
-  scene.add(key);
-  const skin = new THREE.MeshStandardMaterial({ roughness: 0.72 });
-  const sleeve = new THREE.MeshStandardMaterial({ color: 0x24242b, roughness: 0.92 });
-
-  // modelled pointing along -z, back of the hand up, thumb on the left; then scaled down
-  const rig = new THREE.Group(), hand = new THREE.Group();
-  rig.add(hand); scene.add(rig);
+// The hand itself (a right hand, about 14 cm across: scale it to taste): modelled pointing along -z, back of
+// the hand up, thumb on the left. sleeve: its material, or none (VR: the controllers' hands, xr.js). pose(name, k) eases toward a pose.
+export function handModel(skin, sleeve = null) {
+  const hand = new THREE.Group();
   hand.scale.setScalar(0.15);
   hand.add(new THREE.Mesh(new RoundedBoxGeometry(0.92, 0.32, 1.0, 3, 0.13), skin));
   const capsule = (len, rad) => new THREE.Mesh(new THREE.CapsuleGeometry(rad, len, 4, 8).rotateX(Math.PI / 2).translate(0, 0, -len / 2), skin);
@@ -52,11 +44,34 @@ export function createHand() {
   finger(-0.46, -0.06, -0.05, [0.32, 0.26], 0.12, 0.75);   // thumb
   const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.36, 0.5, 16).rotateX(Math.PI / 2), skin);
   wrist.position.z = 0.65;
-  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 3.2, 16).rotateX(Math.PI / 2), sleeve);
-  cuff.position.z = 2.45;
-  hand.add(wrist, cuff);
+  hand.add(wrist);
+  if (sleeve) {
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 3.2, 16).rotateX(Math.PI / 2), sleeve);
+    cuff.position.z = 2.45;
+    hand.add(cuff);
+  }
+  const curl = [...POSES.idle.curl];
+  return {
+    hand,
+    pose(name, k) {
+      POSES[name].curl.forEach((c, i) => { curl[i] += (c - curl[i]) * k; });
+      joints.forEach((chain, i) => chain.forEach((j, n) => { j.rotation.x = -curl[i] * (n ? 1 : 0.8); }));
+    },
+  };
+}
 
-  const cur = { curl: [...POSES.idle.curl], pos: new THREE.Vector3(...POSES.idle.pos), rot: new THREE.Vector3(...POSES.idle.rot) };
+export function createHand() {
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xfff4e6, 0x26262e, 1.8));
+  const key = new THREE.DirectionalLight(0xffffff, 1.3);
+  key.position.set(-1, 2, 1.5);
+  scene.add(key);
+  const skin = new THREE.MeshStandardMaterial({ roughness: 0.72 });
+  const { hand, pose: bend } = handModel(skin, new THREE.MeshStandardMaterial({ color: 0x24242b, roughness: 0.92 }));
+  const rig = new THREE.Group();
+  rig.add(hand); scene.add(rig);
+
+  const cur = { pos: new THREE.Vector3(...POSES.idle.pos), rot: new THREE.Vector3(...POSES.idle.rot) };
   const tmp = new THREE.Vector3();
   return {
     scene,
@@ -64,10 +79,9 @@ export function createHand() {
     // pose: 'idle' | 'point' | 'press'; aim: where it points in the view (NDC, 0,0 = the centre)
     update(dt, camera, pose, aim) {
       const p = POSES[pose], k = 1 - Math.exp(-dt * 12);
-      cur.curl.forEach((c, i) => { cur.curl[i] = c + (p.curl[i] - c) * k; });
+      bend(pose, k);
       cur.pos.lerp(tmp.set(...p.pos), k);
       cur.rot.lerp(tmp.set(...p.rot), k);
-      joints.forEach((chain, i) => chain.forEach((j, n) => { j.rotation.x = -cur.curl[i] * (n ? 1 : 0.8); }));
       // follow the view with a little lag, bob with the steps, lean toward the aim
       rig.position.copy(camera.position);
       rig.quaternion.slerp(camera.quaternion, 1 - Math.exp(-dt * 18));

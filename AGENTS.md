@@ -116,6 +116,7 @@ Never claim a feature works without having done this. If something could not be 
 | 0 | walking: back to the entrance · other views: reset camera |
 | VR: point + pinch | press / hold 1 s to reveal / open a card · pinch on the floor and let go: step there |
 | VR: fingertip on the interactive screen | touch: cards + filters, tap a filter / card |
+| VR controllers | shown as hands · trigger (or grip) = press, also on the touch wall within 1 m · left stick walks · right stick turns 30° |
 
 ## Definition of done (per milestone)
 
