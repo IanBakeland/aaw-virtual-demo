@@ -196,7 +196,7 @@ How it fits in:
 | W A S D / arrows | walk (2.5 m/s) · Shift runs (5 m/s) |
 | Space | jump (≈50 cm) |
 | mouse | walking: look around, the hand points where you look · only the touch wall answers the hand |
-| walking past a wall | the particles are carried along with you: on the corridor screens strongly (left to right when you pass left to right), on the touch wall softly, the portal not at all: a wind goes with you: near you the cloud is blown up to 1.2 m your way in gusts that run in your direction, lighting up, then springs back (`CFG.windK`, `CFG.windShift`, `CFG.windPush`, `CFG.windReach`); any step counts, standing still nothing |
+| walking past a wall | the particles are carried along with you: on the corridor screens strongly (left to right when you pass left to right), on the touch wall softly, the portal not at all: a sweep goes with you: a band about 1 m wide, where you are, moves along the screens with you and takes the particles in it your way, lighting up; behind you they drift back (`CFG.windK`, `CFG.windAlong`, `CFG.windPush`, `CFG.windShift`, `CFG.windReach`); any step counts, standing still nothing |
 | right mouse drag | walking without pointer lock (where the browser doesn't allow it): look around |
 | interactive screen (touch wall) | walk up to it (a call appears) · press on it within 3 m: cards + filters appear around your hand · tap a filter / a card · in the other views the cursor on it counts as someone in front |
 | portal | no interaction: only the particle system; it builds itself out of a card chosen on the touch wall |
