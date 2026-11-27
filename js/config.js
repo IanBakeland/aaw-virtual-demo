@@ -63,6 +63,7 @@ export const CFG = {
   bodyRadius: 0.35,     // how close you can get to a wall
   reach: 3.2,           // how far your hand reaches: further away the walls can be seen, not touched
   lookSpeed: 0.0022,    // radians per pixel of mouse movement
+  lookSmooth: 18,       // how fast the eyes catch up with the mouse (per second): higher = snappier, lower = smoother
   // VR (xr.js): the headset's render resolution (1 = the browser's default; lower = faster, blurrier),
   // how far a pinch on the floor can take you (m)
   xrScale: 1, teleportReach: 8,
