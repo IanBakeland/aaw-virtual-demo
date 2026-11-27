@@ -324,18 +324,19 @@ function updateHands(dt) {
   // you look (the centre of the view), otherwise where the cursor is. Walking, it only reaches walls within
   // arm's length (CFG.reach).
   // The touch wall answers only a real touch: walking, your hand must reach it (touchReach); in VR it's your
-  // fingertip at the wall (touchNear stirs, touchDepth or through it touches), never a ray from afar.
+  // fingertip at the wall (touchNear stirs, touchDepth or through it touches), or a controller (or pinching
+  // hand) within touchReach pressing its trigger; never a ray from afar.
   const k = CFG.unitsPerMetre;
   if (xr.on) {
     const tips = xr.tips();
-    xr.aim().forEach(([at, down], i) => {
+    xr.aim().forEach(([at, down, dist], i) => {
       const t = tips[i];
       const h = hands[i];
       if (t && t.z > ROOM.zEnd - CFG.touchNear * k && t.z < ROOM.zEnd + 0.3 * k && Math.abs(t.x) <= ROOM.endW / 2 && t.y <= ROOM.endH) {
         // touching from touchDepth, let go only 3 cm further out: a trembling fingertip doesn't tap twice
         h.touching = ROOM.zEnd - t.z < (CFG.touchDepth + (h.touching ? 0.03 : 0)) * k;
         aimHand(h, tmpTip.set(t.x, t.y, ROOM.zEnd - CFG.hoverLift), h.touching);
-      } else { h.touching = false; aimHand(h, at && !atEnd(at) && at, down); }
+      } else { h.touching = false; aimHand(h, at && (!atEnd(at) || dist < CFG.touchReach * k) && at, down); }
     });
   } else {
     aim.set(player.locked ? 0 : mouse.x / innerWidth * 2 - 1, player.locked ? 0 : 1 - mouse.y / innerHeight * 2);
