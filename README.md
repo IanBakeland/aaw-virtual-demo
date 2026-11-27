@@ -101,7 +101,9 @@ projectors and cameras along the whole corridor are too expensive):
 - **The portal** (client meeting 02: a box tunnel of Matrix frames across one end, `ROOM.arch`; `portalW` 3 m
   (width not decided yet), `portalH` 2.5 m, `portalDepth` 3 m): LED walls left and right, a reflective foil as
   its ceiling. The particles live on both LED walls; the foil shows them mirrored (stencil 3, `foilDim`), so the
-  tunnel looks twice as high. No interaction: only the particle system (it carries the interactive screen's
+  tunnel looks twice as high. At both ends a **mouth**, the way in and out: a matte black front around the
+  opening, 0.9 m wider each side and 0.5 m taller (`portalMouth`), with a thin white light line framing the
+  opening and crossing the floor under it (`portalLine`). No interaction: only the particle system (it carries the interactive screen's
   materials, and nothing done there changes it).
 - **The interactive screen** (7 × 3 m) across the other end is a **touch wall** (`touchwall.js`, after the
   storyboard): no gestures from afar, you have to stand at it. Whoever is sensed in front of it (`senseDist`
