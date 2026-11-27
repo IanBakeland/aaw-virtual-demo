@@ -20,7 +20,7 @@ Live tuning from the console: `dataWeb.uniforms.uFlow.value = 1`, `dataWeb.CFG`.
 - **Stack is fixed**: plain ES modules, `three@0.160.0` via the importmap in `index.html`, `GPUComputationRenderer`, Web Audio, WebXR through three's own `renderer.xr`. No npm, no bundler, no framework, no backend, no WebGPU, no other engine.
 - **Never** replace the GPU simulation with DOM elements, CSS animations or CPU per-particle loops.
 - **Mouse must always work** without sound. Audio blocked or a GPU feature missing → short message in `#msg`, everything else keeps running.
-- **Don't remove existing features** (sound, collective memory, reveal, cards, echo) unless they're replaced by something that does the same job. Understand first. (Hand tracking and the controls panel were removed on request.)
+- **Don't remove existing features** (sound, collective memory, touch wall cards) unless they're replaced by something that does the same job. Understand first. (Hand tracking, the controls panel, the corridor-screen reveal, the portal card and the echo were removed on request.)
 - **Data honesty**: only placeholder content, clearly marked as placeholder. Never invent real exhibitors, products, partnerships, certifications or sustainability claims. Only show fields that exist in the data.
 - **No physical-world claims**: the floor is plain matte concrete (no reflection), the walls are hung with black curtains; nothing is projected on them and nothing is sensed there.
 - Out of scope: projector calibration, foot tracking, LiDAR, multi-PC setups.
@@ -40,12 +40,10 @@ manifest.webmanifest, sw.js, icons/   the installable Quest app: name + icon, of
 quest-app/        Quest app (APK) via Meta's Bubblewrap: build.sh, twa-manifest.json; keystore stays local
 js/hand.js        procedural first-person hand, own scene, drawn in a second pass
 js/surfaces.js    procedural PBR textures (plaster, ceiling panels, polished concrete) + world-space box UVs
-js/materials.js   ALL material content + per-category DNA params — the only place data lives
-js/reveal.js      material reveal on the corridor screens (slots, targets, queue, overlap)
+js/materials.js   ALL material content + per-category params (colour, portal blocks, sound) — the only place data lives
 js/leds.js        white LED lines in the floor along the zebra crossing (broken at the entrance): real light, mirror reflections
 js/halls.js       the two exhibition halls at the ends: stands, bars, seminar room, daylight baked into vertex colours
 js/ledwall.js     ledwall.html: the demo's particles filmed onto simulated LED walls at a chosen pixel pitch (not part of the playable demo)
-js/shapes.js      material shape generators (one per category)
 js/config.js      CFG: every tuning value (counts, forces, radii, budgets)
 js/shaders.js     all GLSL: velShader, posShader, points vertex/fragment (+ lines)
 js/sound.js       Web Audio ambience (optional)
@@ -61,7 +59,7 @@ js/utils.js       seeded rand/gauss, clamp, setMsg
 - GLSL lives in `shaders.js` as template strings with `/* glsl */`. Per-material uniform array sizes are injected via template (`pointsVertex(N)`); keep uniform arrays small (7 categories, ~33 materials).
 - Deterministic layout: use `rand`/`gauss` from `utils.js` (seeded), not `Math.random`, for anything spatial.
 - Shared state goes through `state.js`; avoid new globals beyond `window.dataWeb` (debug handle).
-- Prefer extending existing functions (`updateHands`, `updateCards`, `updateMemory`, `drawOverlay`) over parallel systems. New file only when a concern is clearly separate (e.g. `room.js`).
+- Prefer extending existing functions (`updateHands`, `updateMemory`, `drawOverlay`, `touch.update`) over parallel systems. New file only when a concern is clearly separate (e.g. `room.js`).
 - Per-particle data: positions/velocities in GPU textures; static per-particle info in `DataTexture`s (`tHome`, planned `tMeta`). Read them in both sim and render shaders.
 - Anything with `localStorage`: wrap in try/catch, must work without it.
 

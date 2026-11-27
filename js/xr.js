@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { CFG } from './config.js';
-import { camera, pickRay, ROOM, SURF, surfacePoint } from './room.js';
+import { camera, pickRay } from './room.js';
 import { walkable } from './walk.js';
-import { hands, player } from './state.js';
+import { player } from './state.js';
 import { handModel } from './hand.js';
 
 // ─── VR (WebXR, e.g. Quest 2 in the Quest Browser) ──────────────────────────
@@ -57,20 +57,6 @@ export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
   spot.visible = false;
   scene.add(spot);
 
-  // The card of an opened material: a small panel on the screen itself, beside the material (the page's
-  // cards don't show in VR). On the portal it goes on the LED wall on the material's side.
-  const CW = 0.6 * k, CH = 0.75 * k;   // its size (world units)
-  const cards = [0, 1].map(() => {
-    const cv = Object.assign(document.createElement('canvas'), { width: 512, height: 640 });
-    const tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(CW, CH),
-      new THREE.MeshBasicMaterial({ map: tex, transparent: true, fog: false, toneMapped: false }));
-    m.visible = false; m.renderOrder = 3;
-    scene.add(m);
-    return { cv, tex, m, fresh: true };
-  });
-
   // The button: only where VR exists (a desktop browser gets nothing). Its click also starts the sound,
   // which needs a click on the page.
   navigator.xr?.isSessionSupported('immersive-vr').then(async ok => {
@@ -102,7 +88,6 @@ export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
     player.yaw = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y;
     player.pitch = 0; player.pos.y = CFG.eyeHeight * k; player.vel.set(0, 0, 0);
     spot.visible = false;
-    cards.forEach(c => { c.m.visible = false; });
     onEnd();
   });
 
@@ -181,9 +166,9 @@ export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
           rig.position.add(d); player.pos.add(d);
         }
         x.was = x.down;
-        // the beam: as far as what it points at; brighter while pressing, filling up while holding to reveal
+        // the beam: as far as what it points at; brighter while pressing
         x.beam.scale.z = len / k;
-        x.beam.material.opacity = x.down ? 0.45 + 0.55 * Math.min(1, (hands[i].holdT ?? 0) / CFG.revealDwell) : 0.22;
+        x.beam.material.opacity = x.down ? 0.7 : 0.22;
       });
       spot.visible = show;
       return aims;
@@ -195,59 +180,6 @@ export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
         const j = x.hand.joints?.['index-finger-tip'];
         return j?.visible ? tipPos[i].setFromMatrixPosition(j.matrixWorld) : null;
       });
-    },
-    // c: null hides it; otherwise { image, cat, color, name, desc, partner, opens }
-    card(i, c) {
-      const { cv, tex, m } = cards[i];
-      m.visible = !!c;
-      if (!c) return;
-      cards[i].fresh = true;
-      const g = cv.getContext('2d'), W = cv.width, H = cv.height, P = 28;
-      const draw = img => {
-        g.clearRect(0, 0, W, H);
-        g.fillStyle = 'rgba(255,255,255,.92)';
-        g.beginPath(); g.roundRect(0, 0, W, H, 20); g.fill();
-        g.save(); g.beginPath(); g.roundRect(0, 0, W, 300, [20, 20, 0, 0]); g.clip();
-        if (img) g.drawImage(img, 0, 0, W, 300);
-        g.restore();
-        g.fillStyle = c.color; g.font = '600 18px ui-sans-serif, Helvetica, Arial, sans-serif';
-        g.fillText(c.cat.toUpperCase(), P, 340);
-        g.fillStyle = '#23232b'; g.font = '600 32px ui-sans-serif, Helvetica, Arial, sans-serif';
-        g.fillText(c.name, P, 382);
-        g.fillStyle = '#4d433c'; g.font = '22px ui-sans-serif, Helvetica, Arial, sans-serif';
-        let y = 422, ln = '';
-        for (const w of c.desc.split(' ')) {   // wrap
-          if (g.measureText(ln + w).width > W - 2 * P && ln) { g.fillText(ln, P, y); y += 30; ln = ''; }
-          ln += w + ' ';
-        }
-        g.fillText(ln, P, y);
-        g.fillStyle = '#8a7f77'; g.font = '19px ui-sans-serif, Helvetica, Arial, sans-serif';
-        g.fillText(c.partner, P, H - P);
-        g.textAlign = 'right'; g.fillText(c.opens, W - P, H - P); g.textAlign = 'start';
-        tex.needsUpdate = true;
-      };
-      draw(null);
-      const img = new Image();
-      img.onload = () => draw(img);
-      img.src = c.image;
-    },
-    // put a just-opened card on the surface of its material n (it stays there while open)
-    placeCard(i, n) {
-      const c = cards[i], m = c.m, clamp = THREE.MathUtils.clamp;
-      if (!c.fresh) return;
-      c.fresh = false;
-      if (n.surf === SURF.arch) {   // the wall on the material's side, at chest height, within the portal's depth
-        const { R, h, z, D } = ROOM.arch, s = Math.sign(n.pos.x) || 1;
-        m.position.set(s * (R - 0.03 * k), clamp(1.4 * k, CH / 2, h - CH / 2), clamp(n.pos.z, z - D / 2 + CW / 2, z + D / 2 - CW / 2));
-        m.lookAt(0, m.position.y, m.position.z);
-        return;
-      }
-      // a flat screen: beside the material, on the side with room, kept on the screen
-      const sf = n.surf, W = sf === SURF.endNear ? ROOM.endW : Infinity, Hs = sf === SURF.endNear ? ROOM.endH : ROOM.screen.y + ROOM.screen.h;
-      const side = n.a + 0.15 * k + CW <= W ? 1 : -1;
-      const a = clamp(n.a + side * (0.15 * k + CW / 2), CW / 2, W - CW / 2), b = clamp(n.b, CH / 2, Hs - CH / 2);
-      surfacePoint(sf, a, b, 0.03 * k, m.position);
-      m.lookAt(hit.copy(m.position).add(sf.n));
     },
   };
 }

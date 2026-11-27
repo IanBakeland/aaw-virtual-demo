@@ -30,7 +30,6 @@ vec3 curl(vec3 p){
   vec3 x0=snoise3(p-dx), x1=snoise3(p+dx), y0=snoise3(p-dy), y1=snoise3(p+dy), z0=snoise3(p-dz), z1=snoise3(p+dz);
   return vec3((y1.z-y0.z)-(z1.y-z0.y), (z1.x-z0.x)-(x1.z-x0.z), (x1.y-x0.y)-(y1.x-y0.x)) / (2.0*e);
 }
-vec3 hash3(float n){ return fract(sin(vec3(n*127.1, n*311.7, n*74.7))*43758.5453); }
 `;
 
 // Particles live on the screens: the corridor screens on both walls, the portal and the interactive screen.
@@ -45,20 +44,6 @@ uniform vec4 uScreen;              // corridor screens: |z| of the outer and inn
 uniform vec2 uScreenY;             // their bottom, top
 uniform vec4 uArch;                // portal: z, half its inside width, its height, half its depth
 uniform vec4 uArchBuild;           // portal building itself: amount 0..1, category, block length, rows across the depth
-uniform vec4 uEcho[2];             // each hand mirrored onto the opposite wall: xyz = position, w = strength
-uniform float uEchoR;              // reach of an echo
-// material reveals (reveal.js, up to 8 at once): per particle a target in tTarget (xyz + slot, -1 = none)
-uniform sampler2D tTarget;
-uniform vec4 uReveal[8];           // xyz = where it was selected, w = morph 0..1 (0 = cloud, 1 = material)
-// rings spreading from the echo spots (0..1 per ring crest)
-float echoRings(vec3 p){
-  float e = 0.0;
-  for (int i = 0; i < 2; i++) {
-    float r = length(p - uEcho[i].xyz);
-    e += uEcho[i].w * (1.0 - smoothstep(0.0, uEchoR, r)) * sin(r * 4.0 - uTime * 6.0);
-  }
-  return e;
-}
 float wallOf(vec3 home){
   if (abs(home.z) > (uBox.z + uEnd.x) * 0.5) return home.z < 0.0 ? 2.0 : 3.0;
   return home.x < 0.0 ? 0.0 : 1.0;
@@ -80,18 +65,15 @@ vec3 onWall(vec3 p, float w){
 `;
 
 export const velShader = /* glsl */`
-uniform float uDt, uEchoK;
+uniform float uDt;
 uniform sampler2D tHome;
-uniform vec4 uHand[2];       // xyz = position, w = 0 none · 1 there (stirs) · 2 pressing (also gathers particles)
+uniform vec4 uHand[2];       // xyz = position, w = 0 none · 1 there (stirs; only on the touch wall)
 uniform vec4 uWalker;        // the walking visitor: xyz = body position, w = reach of their wind
 uniform vec3 uWalkerVel;     // their walking velocity
 uniform vec4 uWindK;         // how strongly they carry the particles along, per surface (0 when standing or not walking)
 uniform vec3 uHandVel[2];
-uniform float uPinch[2];
-uniform vec3 uEchoVel[2];
 uniform float uFold, uFoldScale, uFoldSpeed, uNoiseScale, uNoiseSpeed, uFlow, uHomeK, uDrag, uMaxSpeed;
-uniform float uRadius, uGrab, uRelease, uFollowK, uStir, uOrbitOpen, uOrbitPinch;
-uniform vec3 uRevealDna[8];   // material DNA of each reveal: stiffness, folding, turbulence
+uniform float uRadius, uStir;
 uniform vec4 uClear;          // the touch wall making room (touchwall.js): xy = centre, z = amount
 uniform vec2 uClearR;         // its half-width, half-height
 ${NOISE}
@@ -111,30 +93,11 @@ void main(){
   vec4 P = texture2D(texturePosition, uv), V = texture2D(textureVelocity, uv), H = texture2D(tHome, uv);
   float w = wallOf(H.xyz);
   vec3 p = P.xyz, v = V.xyz;
-  float seed = P.w, attach = V.w;
+  float seed = P.w;
 
-  // where this particle belongs: its place in the cloud, or, while a reveal holds it, the material's shape
+  // where this particle belongs: its place in the cloud
   vec3 home = H.xyz;
   float fold = uFold, flow = uFlow, homeK = uHomeK;
-  vec4 T = texture2D(tTarget, uv);
-  if (T.w > -0.5) {
-    int si = int(T.w + 0.5);
-    vec4 R = uReveal[si];
-    if (R.w > 0.0) {
-      vec3 dna = uRevealDna[si];
-      float burst = sin(3.14159 * R.w);   // peaks halfway through the transition, in and out
-      home = mix(H.xyz, T.xyz, R.w);
-      // the transition: a gentle swirl around the visitor's hand, loosening, then settling into the material
-      vec3 n = wallNormal(wallOf(H.xyz)), d = home - R.xyz;
-      d -= n * dot(d, n);
-      float ang = burst * (0.6 + 0.6 * fract(seed * 17.3)) / (1.0 + length(d) * 0.3);
-      home = R.xyz + (d * cos(ang) + cross(n, d) * sin(ang)) * (1.0 + burst * 0.3)
-                   + snoise3(home * 0.7 + uTime * 0.4) * burst * 0.35;
-      homeK *= mix(1.0, dna.x, R.w) * (1.0 + burst * 0.5);
-      fold *= mix(1.0, dna.y, R.w);
-      flow *= mix(1.0, dna.z, R.w) * (1.0 + burst * 0.5);
-    }
-  }
   // the portal building itself: the cloud settles into blocks of the material, stiffer and calmer
   if (w == 2.0 && uArchBuild.x > 0.0) {
     float b = uArchBuild.x;
@@ -154,20 +117,13 @@ void main(){
   vec3 rest = home + snoise3(home * uFoldScale + ft) * fold
                    + snoise3(home * uFoldScale * 2.3 + 11.0 + ft * 1.6) * fold * 0.35;
   vec3 f = curl(p * uNoiseScale + vec3(0.0, 0.0, uTime * uNoiseSpeed)) * flow;
-  f += (rest - p) * homeK * (1.0 - attach);
+  f += (rest - p) * homeK;
 
-  // hands stir the fluid; only a pressing hand (button held / pinch) picks particles up
-  float inf = 0.0, best = 1e9; vec3 hand = vec3(0.0); float pinch = 0.0;
+  // hands on the touch wall stir the fluid
   for (int i = 0; i < 2; i++) {
     if (uHand[i].w < 0.5) continue;
-    float d = length(uHand[i].xyz - p);
-    float k = 1.0 - smoothstep(0.0, uRadius, d);
-    f += uHandVel[i] * k * uStir;
-    if (uHand[i].w < 1.5) continue;
-    inf = max(inf, k);
-    if (d < best) { best = d; hand = uHand[i].xyz; pinch = uPinch[i]; }
+    f += uHandVel[i] * (1.0 - smoothstep(0.0, uRadius, length(uHand[i].xyz - p))) * uStir;
   }
-  attach = clamp(attach + (inf * uGrab - uRelease) * uDt, 0.0, 1.0);
 
   // the visitor walking by carries the particles along: they take on the visitor's velocity (never more),
   // fading with distance (vertical distance counts half, so it reaches the whole height of the wall beside them)
@@ -176,33 +132,13 @@ void main(){
   float wk = w == 0.0 ? uWindK.x : w == 1.0 ? uWindK.y : w == 2.0 ? uWindK.z : uWindK.w;
   f += (uWalkerVel - v) * wk * exp(-dot(dw, dw) / (uWalker.w * uWalker.w));
 
-  // echoes: what happens on one wall ripples out at the same spot on the opposite wall. They only
-  // push, never grab, so whoever stands at the other wall keeps full control of it.
-  for (int i = 0; i < 2; i++) {
-    if (uEcho[i].w < 0.01) continue;
-    vec3 d = p - uEcho[i].xyz;
-    float r = length(d), k = (1.0 - smoothstep(0.0, uEchoR, r)) * uEcho[i].w;
-    f += d / (r + 1e-3) * sin(r * 4.0 - uTime * 6.0) * k * uEchoK;   // rings spreading from the spot
-    f += uEchoVel[i] * k * uStir * 0.5;                               // and a softer copy of the stir
-  }
-
-  // attached particles swirl around the nearest hand (two hands close together = merged swarm)
-  if (best < 1e8 && attach > 0.0) {
-    vec3 r = hash3(seed * 1000.0) * 2.0 - 1.0;
-    float ang = uTime * (0.5 + fract(seed * 13.7) * 1.3) * (fract(seed * 7.3) > 0.5 ? 1.0 : -1.0);
-    float c = cos(ang), s = sin(ang);
-    r.xy = mat2(c, -s, s, c) * r.xy;
-    float rad = mix(uOrbitOpen, uOrbitPinch, pinch) * (0.3 + 0.7 * fract(seed * 31.1));
-    f += (hand + normalize(r + 1e-4) * rad - p) * uFollowK * attach;
-  }
-
   v += f * uDt;
-  v *= exp(-uDrag * (1.0 + attach) * uDt);
+  v *= exp(-uDrag * uDt);
   float sp = length(v);
   if (sp > uMaxSpeed) v *= uMaxSpeed / sp;
   vec3 n = surfNormal(p, w);
   v -= n * dot(v, n);         // move only within the wall
-  gl_FragColor = vec4(v, attach);
+  gl_FragColor = vec4(v, 0.0);
 }`;
 
 export const posShader = /* glsl */`
@@ -228,8 +164,6 @@ uniform float uDim;                // seen in a wall mirror: a little dimmer
 uniform float uFoil;               // drawn in the portal's foil ceiling: only the portal's own walls
 ${WALLS}
 uniform vec3 uCatColor[${N}];
-uniform float uRevealCat[8];       // category of each reveal
-uniform vec2 uRevealLook[8];       // its material's particle size and opacity
 attribute vec2 ref;
 attribute float rnd;
 varying vec3 vColor;
@@ -245,37 +179,19 @@ void main(){
   vec3 base = mix(uCatColor[int(S.b + 0.5)], uCatColor[int(Q.b + 0.5)], bl);
   float w = wallOf(H.xyz);
   if (w == 2.0) base = mix(base, uCatColor[int(uArchBuild.y + 0.5)], smoothstep(0.15, 0.8, uArchBuild.x));   // the portal's material
-  // a reveal holding this particle: it takes the material's colour, size and opacity, and flashes mid-transition
-  vec4 T = texture2D(tTarget, ref);
-  float rm = 0.0, burst = 0.0; vec2 look = vec2(1.0);
-  if (T.w > -0.5) {
-    int si = int(T.w + 0.5);
-    rm = uReveal[si].w; burst = sin(3.14159 * rm);
-    base = mix(base, uCatColor[int(uRevealCat[si] + 0.5)], smoothstep(0.25, 0.75, rm));
-    look = mix(vec2(1.0), uRevealLook[si], rm);
-    // where another reveal overlaps, the two materials tint toward each other
-    for (int j = 0; j < 8; j++) {
-      if (j == si || uReveal[j].w <= 0.0) continue;
-      float near = 1.0 - smoothstep(4.0, 6.5, length(P.xyz - uReveal[j].xyz));
-      base = mix(base, uCatColor[int(uRevealCat[j] + 0.5)], 0.35 * near * uReveal[j].w * rm);
-    }
-  }
   // fake volumetric light: particles flowing toward the light are lighter, others sink toward the background
   vec3 dir = V.xyz / (length(V.xyz) + 1e-4);
   float t = clamp(0.35 + 0.6 * rnd + 0.35 * dot(dir, normalize(vec3(-0.4, 0.7, 0.55))), 0.0, 1.0);
   vec3 col = mix(mix(base, uShadow, uShadowMix), base * uBoost, t);
-  col = mix(col, uLight, clamp(length(V.xyz) * 0.06, 0.0, 0.3) + V.w * 0.1);   // highlights: blanc ivoire
+  col = mix(col, uLight, clamp(length(V.xyz) * 0.06, 0.0, 0.3));   // highlights: blanc ivoire
   col = mix(col, base * 1.25, mem * 0.5);                    // remembered materials glow
-  col = mix(col, uLight, glow * 0.4);                        // touched, echoing the other wall, or beckoning (a reveal)
-  float ring = clamp(echoRings(P.xyz), 0.0, 1.0);            // the echo made visible: crests light up
-  col = mix(col, uLight, ring * 0.55);
-  col = mix(col, uLight, burst * 0.2);                       // the reveal's swirl lights up a little
+  col = mix(col, uLight, glow * 0.4);                        // touched, or glowing in its twin (the portal)
   vec4 mv = modelViewMatrix * vec4(P.xyz, 1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = min(uSize * uPR * look.x * (0.45 + rnd) * (1.0 + mem * 0.7 + glow * 0.5 + ring * 0.5 + burst * 0.25) * (uRefDist / -mv.z),
+  gl_PointSize = min(uSize * uPR * (0.45 + rnd) * (1.0 + mem * 0.7 + glow * 0.5) * (uRefDist / -mv.z),
                      uSize * uPR * 4.0);                  // close to the camera: grain, not blobs
   float fog = smoothstep(uFog.x, uFog.y, -mv.z);             // far particles fade into the room
-  vAlpha = mix(0.85, 0.4, fog) * look.y * uDim * (1.0 - 0.75 * uCalm)
+  vAlpha = mix(0.85, 0.4, fog) * uDim * (1.0 - 0.75 * uCalm)
          * (w == 0.0 ? uWallAlpha.x : w == 1.0 ? uWallAlpha.y : w == 2.0 ? uWallAlpha.z : uWallAlpha.w);
   // only what lands on a screen is shown: soft cut-off at its edges
   float outside;

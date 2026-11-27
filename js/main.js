@@ -2,16 +2,15 @@ import * as THREE from 'three';
 import { GPUComputationRenderer } from 'three/addons/misc/GPUComputationRenderer.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { CFG, THEMES } from './config.js';
-import { CATEGORIES, PARTNER } from './materials.js';
+import { CATEGORIES } from './materials.js';
 import { rand, gauss, clamp, setMsg } from './utils.js';
 import { nodes, hands, player } from './state.js';
 import { camera, ROOM, SURF, VIEWS, view, orbit, surfacePoint, pick, fitCamera, updateCamera, roomEdges, roomSolids,
-  freeZones, stationAt } from './room.js';
+  freeZones } from './room.js';
 import { initWalk, updateWalk, startWalk, requestLock, releaseLock } from './walk.js';
 import { createHand } from './hand.js';
 import { velShader, posShader, pointsVertex, pointsFragment } from './shaders.js';
-import { createReveals } from './reveal.js';
-import { swatch, swatchCache } from './swatch.js';
+import { swatchCache } from './swatch.js';
 import { sound, toggleSound, updateSound, chime, setCalmSound } from './sound.js';
 import { createLeds } from './leds.js';
 import { createHalls } from './halls.js';
@@ -110,10 +109,8 @@ for (let i = 0; i < COUNT; i++) {
   }
   homeData.set([off.x, off.y, off.z, mi], i * 4);
   pos0.image.data.set([off.x, off.y, off.z, rand()], i * 4);   // w = per-particle seed
-  vel0.image.data.set([0, 0, 0, 0], i * 4);                    // w = attachment to a hand
 }
 const homeTex = Object.assign(new THREE.DataTexture(homeData, SIZE, SIZE, THREE.RGBAFormat, THREE.FloatType), { needsUpdate: true });
-const reveals = createReveals(homeData, SIZE);   // a stretch of a long wall turning into the selected material
 // the interactive screen as a touch wall (touchwall.js): cards and filters around a real touch
 const touch = createTouchWall({
   onOpen: (n, p) => chime(n.cat, p, 0.6),
@@ -127,7 +124,7 @@ const touch = createTouchWall({
 });
 scene.add(touch.group);
 const wallUniforms = {   // shared by the simulation and the renderer
-  uTime: { value: 0 }, ...reveals.uniforms,
+  uTime: { value: 0 },
   uO1: { value: SURF.wall1.o }, uN1: { value: SURF.wall1.n }, uO2: { value: SURF.wall2.o }, uN2: { value: SURF.wall2.n },
   uBox: { value: new THREE.Vector3(ROOM.halfW, ROOM.H / 2, ROOM.front) },   // half-size of the room, centred above the floor
   uEnd: { value: new THREE.Vector3(ROOM.zEnd, ROOM.endW / 2, ROOM.endH) },   // interactive screen: z, half-width, height
@@ -135,7 +132,6 @@ const wallUniforms = {   // shared by the simulation and the renderer
   uScreenY: { value: new THREE.Vector2(ROOM.screen.y, ROOM.screen.y + ROOM.screen.h) },
   uArch: { value: new THREE.Vector4(ROOM.arch.z, ROOM.arch.R, ROOM.arch.h, ROOM.arch.D / 2) },
   uArchBuild: { value: new THREE.Vector4(0, 0, 1, 1) },   // set by updatePortal
-  uEcho: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uEchoR: { value: CFG.handRadius * 2 },
 };
 
 const velVar = gpu.addVariable('textureVelocity', velShader, vel0);
@@ -147,20 +143,15 @@ Object.assign(vu, wallUniforms, {
   uDt: { value: 0.016 }, tHome: { value: homeTex },
   uHand: { value: [new THREE.Vector4(), new THREE.Vector4()] },
   uWalker: { value: new THREE.Vector4(0, 0, 0, CFG.windReach * CFG.unitsPerMetre) }, uWalkerVel: { value: new THREE.Vector3() }, uWindK: { value: new THREE.Vector4() },
-  uEchoVel: { value: [new THREE.Vector3(), new THREE.Vector3()] },
-  uEchoK: { value: CFG.echoRipple },
   uHandVel: { value: [new THREE.Vector3(), new THREE.Vector3()] },
-  uPinch: { value: [0, 0] },
   uFold: { value: CFG.fold }, uFoldScale: { value: CFG.foldScale }, uFoldSpeed: { value: CFG.foldSpeed },
   uNoiseScale: { value: CFG.noiseScale }, uNoiseSpeed: { value: CFG.noiseSpeed }, uFlow: { value: CFG.flow },
   uHomeK: { value: CFG.homeK }, uDrag: { value: CFG.drag }, uMaxSpeed: { value: CFG.maxSpeed },
-  uRadius: { value: CFG.handRadius }, uGrab: { value: CFG.grab }, uRelease: { value: CFG.release },
-  uFollowK: { value: CFG.followK }, uStir: { value: CFG.stir },
-  uOrbitOpen: { value: CFG.orbitOpen }, uOrbitPinch: { value: CFG.orbitPinch },
+  uRadius: { value: CFG.handRadius }, uStir: { value: CFG.stir },
   ...touch.uniforms,
 });
 Object.assign(posVar.material.uniforms, wallUniforms, { uDt: vu.uDt, tHome: vu.tHome });
-window.dataWeb = { CFG, uniforms: vu, reveals, player, leds, scene, get portal() { return portal; }, get fps() { return fps; }, renderer, camera };   // live tuning from the console, e.g. dataWeb.uniforms.uFlow.value = 1
+window.dataWeb = { CFG, uniforms: vu, player, leds, scene, get portal() { return portal; }, get fps() { return fps; }, renderer, camera };   // live tuning from the console, e.g. dataWeb.uniforms.uFlow.value = 1
 const gpuErr = gpu.init();
 if (gpuErr) setMsg('GPU simulation failed: ' + gpuErr);
 
@@ -312,7 +303,6 @@ const xr = createXR(renderer, scene, {
 });
 
 const tmpTarget = new THREE.Vector3(), tmpTip = new THREE.Vector3(), tmpPrev = new THREE.Vector3(), tmpVel = new THREE.Vector3(), aim = new THREE.Vector2();
-const echoes = hands.map(() => ({ pos: new THREE.Vector3(), w: 0 }));
 // at: the point on a screen the hand is on (null: none) · down: pressing
 // Only the touch wall answers a hand: the corridor screens follow whoever walks past (uWindK), the portal is
 // only the particle system (it builds itself out of a card chosen on the touch wall)
@@ -341,7 +331,7 @@ function updateHands(dt) {
         aimHand(h, tmpTip.set(t.x, t.y, ROOM.zEnd - CFG.hoverLift), h.touching);
       } else {
         h.touching = false;
-        const ok = at && (!atEnd(at) || dist < CFG.touchReach * k);
+        const ok = at && dist < CFG.touchReach * k;
         // reaching out at the touch wall is a touch; let go only 5 cm further back, so it doesn't flicker
         h.poking = !!(t && ok && atEnd(at)) && Math.hypot(t.x - camera.position.x, t.z - camera.position.z) > (CFG.pokeReach - (h.poking ? 0.05 : 0)) * k;
         aimHand(h, ok && at, down || h.poking);
@@ -350,7 +340,7 @@ function updateHands(dt) {
   } else {
     aim.set(player.locked ? 0 : mouse.x / innerWidth * 2 - 1, player.locked ? 0 : 1 - mouse.y / innerHeight * 2);
     const ok = (player.locked || mouse.inside) && pick(aim.x, aim.y, CFG.hoverLift, tmpTarget)
-      && (!walking() || camera.position.distanceTo(tmpTarget) < (atEnd(tmpTarget) ? CFG.touchReach : CFG.reach) * k);
+      && (!walking() || camera.position.distanceTo(tmpTarget) < CFG.touchReach * k);
     aimHand(hands[0], ok && tmpTarget, mouse.down);
   }
 
@@ -360,31 +350,16 @@ function updateHands(dt) {
     h.pinch += (h.pinchT - h.pinch) * Math.min(1, dt * 10);
     tmpVel.subVectors(h.pos, tmpPrev).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 12);
     h.vel.lerp(tmpVel, 0.3);
-    // pressing gathers (on the touch wall it only stirs: the cards appear there, calmly)
-    vu.uHand.value[i].set(h.pos.x, h.pos.y, h.pos.z, !h.active ? 0 : h.pinch > 0.5 && !atEnd(h.pos) ? 2 : 1);
+    vu.uHand.value[i].set(h.pos.x, h.pos.y, h.pos.z, h.active ? 1 : 0);   // stirs (the cards appear calmly)
     if (h.active) vu.uHandVel.value[i].copy(h.vel); else vu.uHandVel.value[i].set(0, 0, 0);
-    vu.uPinch.value[i] = longWallAt(h.pos) ? 0 : h.pinch;   // on the long walls pressing means "hold to reveal": no tight swarm
-    // its echo: the same spot on the screen opposite (across the corridor), following a beat behind.
-    // The interactive screen's echo is the portal (updatePortal), not a hand.
-    const e = echoes[i], atScreen = h.active && !!longWallAt(h.pos);
-    tmpTarget.set(-h.pos.x, h.pos.y, h.pos.z);
-    if (e.w < 0.01 || e.pos.distanceTo(tmpTarget) > 10) e.pos.copy(tmpTarget); else e.pos.lerp(tmpTarget, 1 - Math.exp(-dt * 3));
-    e.w += ((atScreen ? clamp(0.3 + h.vel.length() * 0.15, 0, 1) : 0) - e.w) * Math.min(1, dt * 2);
-    vu.uEcho.value[i].set(e.pos.x, e.pos.y, e.pos.z, e.w);
-    vu.uEchoVel.value[i].set(-h.vel.x, h.vel.y, h.vel.z).multiplyScalar(e.w);
   });
 }
 
 // ─── Collective memory: materials near a hand light up and are remembered ───
-// A touched material also glows in its twin (the screen opposite; the portal for the interactive screen).
-// A material revealed on a corridor screen beckons from the interactive screen, where its information
-// is, and from the portal.
+// A material touched on the interactive screen also glows in its twin, on the portal.
 const ENDS = new Set([SURF.arch, SURF.endNear]);
 const atEnd = p => p.z > ROOM.front + 0.5;   // on the interactive screen (the touch wall)
 function updateMemory(dt) {
-  const beacon = new Map();
-  for (const r of reveals.active()) beacon.set(r.node.name, Math.max(beacon.get(r.node.name) ?? 0, r.morph));
-  const pulse = 0.7 + 0.3 * Math.sin(performance.now() / 300);
   for (const n of nodes) {
     let near = false;
     for (const h of hands) if (h.active && h.pos.distanceTo(n.pos) < CFG.handRadius * 0.8) near = true;
@@ -393,121 +368,14 @@ function updateMemory(dt) {
   }
   nodes.forEach((n, i) => {
     nodeData[i * 4] = n.mem;
-    nodeData[i * 4 + 1] = Math.max(n.heat, n.twin.heat * CFG.echo, touch.glow(n), ENDS.has(n.surf) ? (beacon.get(n.name) ?? 0) * pulse : 0);
+    nodeData[i * 4 + 1] = Math.max(n.heat, n.twin.heat * CFG.echo, touch.glow(n));
   });
   nodeTex.needsUpdate = true;
 }
 
-// ─── Selecting: pinch (or hold the mouse) near a material ───────────────────
-// On a corridor screen the whole screen turns into that material (reveal.js); its information is on the interactive screen, where selecting opens its card
-// (and the portal, at the other end, builds itself out of it); the portal works the same way. One card per hand, so two people can read side by side.
-const cards = hands.map(() => {
-  const el = document.createElement('div');
-  el.className = 'card';
-  el.innerHTML = '<img alt=""><div class="body"><div class="cat"></div><h2></h2><p></p>' +
-    '<div class="meta"><span class="partner"></span><span class="opens"></span></div></div>';
-  document.body.appendChild(el);
-  return el;
-});
-
-function openCard(i, n) {
-  const el = cards[i], c = CATEGORIES[n.cat];
-  el.querySelector('img').src = n.image || swatch(n);
-  el.querySelector('.cat').textContent = c.name;
-  el.querySelector('.cat').style.color = c.color;
-  el.querySelector('h2').textContent = n.name;
-  el.querySelector('p').textContent = n.desc;
-  el.querySelector('.partner').textContent = PARTNER;
-  el.querySelector('.opens').textContent = `opened ${n.opens}×`;
-  if (!xr.on) el.classList.add('show');
-  else xr.card(i, { image: n.image || swatch(n), cat: c.name, color: c.color, name: n.name, desc: n.desc,
-    partner: PARTNER, opens: `opened ${n.opens}×` });
-}
-
-// which corridor wall a hand is at (null: the interactive screen, or nowhere)
-const longWallAt = p => Math.abs(p.z) > ROOM.front + 0.5 ? null : p.x < 0 ? SURF.wall1 : SURF.wall2;
-// the material nearest along that wall, whatever the height
-function nearestOnWall(surf, p) {
-  let best = null, bd = Infinity;
-  for (const n of nodes) {
-    const d = n.surf === surf ? Math.hypot(n.pos.z - p.z, (n.pos.y - p.y) * 0.3) : Infinity;
-    if (d < bd) { bd = d; best = n; }
-  }
-  return best;
-}
-
-// the material on the interactive screen or the portal within pickDist of p, if any
-function nearestEnd(p) {
-  let best = null, bd = CFG.pickDist;
-  for (const n of nodes) {
-    const d = ENDS.has(n.surf) ? p.distanceTo(n.pos) : Infinity;
-    if (d < bd) { bd = d; best = n; }
-  }
-  return best;
-}
-
-function updateCards(dt) {
-  hands.forEach((h, i) => {
-    const el = cards[i];
-    // hysteresis so a half-open pinch doesn't flicker the card
-    const want = h.active && (h.open ? h.pinch > 0.35 : h.pinch > 0.65);
-
-    // Long walls: holding the mouse button for revealDwell seconds
-    // turns the stretch into the nearest material; it stays while held and revealHold seconds after.
-    const wall = h.active && longWallAt(h.pos);
-    const holding = wall && want;
-    h.holdT = holding ? (h.holdT ?? 0) + dt : 0;
-    if (!holding) { h.revealNode = null; h.revealAt = null; }
-    else if (h.holdT >= CFG.revealDwell) {
-      if (!h.revealNode) {
-        h.revealNode = nearestOnWall(wall, h.pos);
-        h.revealAt = h.pos.clone();
-        h.revealNode.opens++;
-        h.revealNode.mem = Math.min(1, h.revealNode.mem + 0.15);   // selecting counts extra for the collective memory
-        chime(h.revealNode.cat, tmpSound.set(h.pos.x, ROOM.screen.y + ROOM.screen.h, stationAt(h.pos.z).z));   // the station's speaker
-      }
-      reveals.select(h.revealNode, h.revealAt);   // (again every frame: keeps it showing while held)
-    }
-
-    // what the hand is on: the material's name, shown next to it (walking; the touch wall has its cards)
-    h.label = !h.active || atEnd(h.pos) ? '' : wall ? nearestOnWall(wall, h.pos).name : nearestEnd(h.pos)?.name ?? '';
-
-    // The portal: pinch / click near a material opens its card (the interactive screen: touchwall.js)
-    if (want && !h.open && !wall && !atEnd(h.pos)) {
-      const best = nearestEnd(h.pos);
-      if (best) {
-        h.open = true; h.node = best;
-        best.opens++;
-        best.mem = Math.min(1, best.mem + 0.15);
-        const [hx, hy] = toScreen(h.pos);
-        h.cardX = hx; h.cardY = hy;
-        openCard(i, best);
-        chime(best.cat, best.pos);
-        portal.show(best.cat);                                    // the portal builds itself out of it (at the other end, or right here)
-      }
-    } else if (!want && h.open) {
-      h.open = false; h.node = null;
-      el.classList.remove('show');
-      xr.card(i, null);
-    }
-    if (!h.open || !h.node) return;
-    portal.echoUntil = time + CFG.archEcho;   // the portal stays built while the card is held, and archEcho s after
-    if (xr.on) { xr.placeCard(i, h.node); return; }
-    // the card floats next to the hand, flipping sides near the right edge
-    const [hx, hy] = toScreen(h.pos), w = 280, ht = el.offsetHeight;
-    const right = hx + 40 + w < innerWidth - 16;
-    const x = right ? hx + 40 : hx - 40 - w;
-    const y = clamp(hy - ht / 2, 16, innerHeight - ht - 16);
-    h.cardX += (x - h.cardX) * 0.25; h.cardY += (y - h.cardY) * 0.25;
-    el.style.transform = `translate(${h.cardX}px, ${h.cardY}px)`;
-    h.anchorX = right ? h.cardX : h.cardX + w;
-    h.anchorY = h.cardY + 85;
-  });
-}
-
 // ─── The portal: an LED tunnel that builds itself out of a material ──────────
-// Idle, the material web drifts over it (the twins of the interactive screen's materials). A material chosen
-// on it (grabbed by the hand, updateCards) or on the interactive screen makes the particles settle into blocks
+// Idle, the material web drifts over it (the twins of the interactive screen's materials); no interaction. A
+// material chosen on the interactive screen makes the particles settle into blocks
 // of that material, like the stones of a wall (materials.js: arch = block length, rows); walking through it, its chord sounds overhead.
 const tmpSound = new THREE.Vector3();
 const portal = {
@@ -515,7 +383,7 @@ const portal = {
   show(cat) { this.cat = cat; this.echoUntil = time + CFG.archEcho; },
   update(dt) {
     const { arch } = ROOM, k = CFG.unitsPerMetre, p = player.pos;
-    const want = time < this.echoUntil ? 1 : 0;   // only a chosen material builds it (here or on the interactive screen)
+    const want = time < this.echoUntil ? 1 : 0;   // only a material chosen on the interactive screen builds it
     this.build += (want - this.build) * (1 - Math.exp(-dt * (want ? 0.9 : 0.5)));
     const side = Math.sign(p.z - arch.z) || 1;   // walking through it, either way
     if (walking() && side !== this.side && Math.abs(p.x) < arch.R) chime(this.cat, tmpSound.set(0, arch.h, arch.z), 1.6);
@@ -527,8 +395,7 @@ const portal = {
 
 // ─── Light from the screens and the portal, and off the floor ───────────────
 // In the dark corridor the screens are the main light: each throws the colour it shows across the floor and
-// onto the curtains opposite (an area light the size of the screen; a revealed material takes over its
-// colour), and so does the interactive screen; the portal lights its passage in its material's colour. Some
+// onto the curtains opposite (an area light the size of the screen), and so does the interactive screen; the portal lights its passage in its material's colour. Some
 // of the light on the floor bounces back up (a hemisphere light from below, white as the LED lines),
 // lifting the curtains and the ceiling a little.
 RectAreaLightUniformsLib.init();
@@ -556,9 +423,6 @@ function updateScreenLight() {
   const dim = 1 - 0.75 * calm;
   for (const l of screenLights) {
     l.color.copy(avgCol);
-    for (const r of reveals.active())
-      if (l.userData.station && r.node.surf === l.userData.wall && stationAt(r.centre.z) === l.userData.station)
-        l.color.lerp(CATEGORIES[r.node.cat].col, r.morph);
     l.intensity = CFG.screenLight * dim;
   }
   portalLight.color.copy(avgCol).lerp(CATEGORIES[portal.cat].col, portal.build);
@@ -594,7 +458,6 @@ function applyTheme(name) {
   hand.setSkin(th.room.skin);
   swatchCache.clear();
   touch.retheme();
-  hands.forEach((h, i) => { if (h.open && h.node) openCard(i, h.node); });
 }
 
 // ─── Overlay: labels, hand rings ────────────────────────────────────────────
@@ -612,16 +475,8 @@ function drawOverlay() {
     octx.fillStyle = `rgba(${THEMES[CFG.theme].ink},.7)`;
     octx.beginPath(); octx.arc(innerWidth / 2, innerHeight / 2, 2, 0, Math.PI * 2); octx.fill();
   }
-  // leader line from an opened material to its card
-  // a revealed material's name, small, at the top of its stretch
   octx.font = '600 11px ui-sans-serif, -apple-system, Helvetica, Arial, sans-serif';
   octx.textAlign = 'center';
-  for (const r of reveals.active()) {
-    const [x, y, ahead] = toScreen(tmpScreen.set(r.centre.x, ROOM.screen.y + ROOM.screen.h * 1.06, stationAt(r.centre.z).z));
-    if (!ahead) continue;
-    octx.fillStyle = `rgba(${THEMES[CFG.theme].ink},${0.75 * r.morph})`;
-    octx.fillText(r.node.name.toUpperCase(), x, y);
-  }
   if (portal.build > 0.05) {   // the portal's material, small, above it
     const [x, y, ahead] = toScreen(tmpScreen.set(0, ROOM.arch.h + ROOM.arch.frame + 0.3 * CFG.unitsPerMetre, ROOM.arch.z));
     if (ahead) {
@@ -631,37 +486,14 @@ function drawOverlay() {
   }
   octx.textAlign = 'start';
   for (const h of hands) {
-    if (!h.open || !h.node) continue;
-    const [x, y] = toScreen(h.node.pos);
-    octx.strokeStyle = `rgba(${THEMES[CFG.theme].ink},.45)`;
-    octx.lineWidth = 1;
-    octx.beginPath(); octx.moveTo(x, y); octx.lineTo(h.anchorX, h.anchorY); octx.stroke();
-    octx.fillStyle = CATEGORIES[h.node.cat].color;
-    octx.beginPath(); octx.arc(x, y, 4, 0, Math.PI * 2); octx.fill();
-  }
-  for (const h of hands) {
     if (!h.active) continue;
     const [x, y] = toScreen(h.pos);
-    if (h.holdT > 0) {   // holding on a long wall: the ring fills up until the material appears
-      octx.strokeStyle = `rgba(${THEMES[CFG.theme].ink},.8)`;
-      octx.lineWidth = 2;
-      octx.beginPath();
-      octx.arc(x, y, 16, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, h.holdT / CFG.revealDwell));
-      octx.stroke();
-    }
     const [xr] = toScreen(tmpRight.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(CFG.handRadius).add(h.pos));
     octx.strokeStyle = `rgba(${THEMES[CFG.theme].ink},${debug ? 0.5 : 0.25})`;
     octx.lineWidth = 1;
     octx.beginPath();
     octx.arc(x, y, (debug ? Math.abs(xr - x) : 10 + (1 - h.pinch) * 8), 0, Math.PI * 2);
     octx.stroke();
-    if (walking() && h.label) {   // within reach: the material it would touch
-      octx.font = '600 11px ui-sans-serif, -apple-system, Helvetica, Arial, sans-serif';
-      octx.textAlign = 'center';
-      octx.fillStyle = `rgba(${THEMES[CFG.theme].ink},.75)`;
-      octx.fillText(h.label.toUpperCase(), x, y + 36);
-      octx.textAlign = 'start';
-    }
   }
 
 }
@@ -684,7 +516,7 @@ function updateStats(now) {
 window.addEventListener('keydown', e => {
   switch (e.key.toLowerCase()) {
     case 'i': debug = !debug; panel.classList.toggle('hidden', !debug); break;   // developer stats + hand reach rings
-    case 'r': nodes.forEach(n => { n.mem = 0; }); reveals.reset(); touch.reset(); break;
+    case 'r': nodes.forEach(n => { n.mem = 0; }); touch.reset(); break;
     case 'n': toggleSound(); break;    // (S walks)
     case 'e': setCalm(!calm); break;   // emergency
     case 't': applyTheme(CFG.theme === 'dark' ? 'light' : 'dark'); break;
@@ -762,7 +594,6 @@ function frame() {
   updateHands(dt);
   touch.update(dt, time, sensed());
   portal.update(dt);
-  reveals.update(dt);
   updateScreenLight();
   updateMemory(dt);
   vu.uTime.value = time; vu.uDt.value = dt;
@@ -779,7 +610,6 @@ function frame() {
     renderer.clearDepth();
     renderer.render(hand.scene, camera);
   }
-  updateCards(dt);
   updateSound(camera);
   if (!xr.on) { updateHint(); drawOverlay(); }   // the page's overlay doesn't show in the headset
   updateStats(now);
