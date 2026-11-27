@@ -10,7 +10,7 @@ import { handModel } from './hand.js';
 // as in the Quest menus) goes through the same pick() as the mouse, and a pinch is a press. Pinch while
 // pointing at the floor and let go to step there (the corridor is longer than any play area).
 // With controllers they show as hands too: the trigger (or grip) is the press, the left stick walks and the
-// right one turns in steps.
+// right one turns smoothly.
 // The headset reports metres; the world is in CFG.unitsPerMetre. The eyes' positions are scaled instead of
 // the camera (a scaled camera would put lights, fog and point sizes in the wrong units), the hands sit in a
 // rig scaled by k (they're only meshes and rays).
@@ -31,7 +31,7 @@ export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
     const beam = new THREE.Line(line, new THREE.LineBasicMaterial({ color: 0xece6d3, transparent: true, depthWrite: false }));
     ray.add(beam);
     rig.add(ray, hand);
-    const x = { ray, hand, beam, down: false, sel: false, sq: false, was: false, step: false, source: null, turned: false };
+    const x = { ray, hand, beam, down: false, sel: false, sq: false, was: false, step: false, source: null };
     // pinch, or on a controller the trigger or the grip
     const press = () => { x.down = x.sel || x.sq; };
     ray.addEventListener('selectstart', () => { x.sel = true; press(); });
@@ -116,7 +116,7 @@ export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
     // the head this frame → the camera (both eyes), and the visitor's position (the wind, the portal)
     update(dt) {
       // the controllers: the left stick walks where you look (sliding along walls), the right one turns
-      // around your head in xrTurn steps; each controller's hand presses while you press
+      // around your head, smoothly (xrTurn); each controller's hand presses while you press
       for (const x of inputs) {
         const s = x.source, gp = s?.gamepad;
         x.glove.hand.visible = !!s && !s.hand;
@@ -132,13 +132,10 @@ export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
           rig.position.x += sx;
           if (walkable(p.x + sx, p.z + step.z)) rig.position.z += step.z;
         } else {
-          const t = Math.abs(ax) > 0.6 ? Math.sign(ax) : 0;
-          if (t && !x.turned) {
-            const a = -t * CFG.xrTurn * Math.PI / 180;
-            rig.position.sub(p).applyAxisAngle(up, a).add(p);
-            rig.rotation.y += a;
-          }
-          x.turned = t !== 0;
+          if (Math.abs(ax) < 0.15) continue;   // dead zone
+          const a = -ax * Math.abs(ax) * CFG.xrTurn * Math.PI / 180 * dt;   // squared: a light push turns slowly
+          rig.position.sub(p).applyAxisAngle(up, a).add(p);
+          rig.rotation.y += a;
         }
       }
       // the hand model loads on first sight of a hand: give it the skin colour (a touch self-lit, the corridor is dark)
