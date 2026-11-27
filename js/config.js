@@ -104,8 +104,8 @@ export const CFG = {
   handSmooth: 0.45,
   pickDist: 1.6,        // world units: how close a pinch must be to a material to open it
   // the interactive screen is a touch wall: it senses who stands in front of it and reacts only to a real touch (metres, seconds)
-  senseDist: 2,         // someone this close in front of it is sensed: the call to touch it appears in front of them
-  touchReach: 2,        // walking: your hand reaches the wall from this far (eye to the spot touched); further away it's only seen
+  senseDist: 3,         // someone this close in front of it is sensed: the call to touch it appears in front of them
+  touchReach: 3,        // walking: your hand reaches the wall from this far (eye to the spot touched); further away it's only seen
   touchNear: 0.3, touchDepth: 0.04,   // VR: a fingertip this close to the wall stirs it, this close (or through it) touches
   touchLinger: 6, touchFade: 1.6,     // nobody sensed any more: the cards and filters stay this long, then fade out over this
   touchCards: 4,        // material cards shown around the hand
