@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GPUComputationRenderer } from 'three/addons/misc/GPUComputationRenderer.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { CFG, THEMES } from './config.js';
-import { CATEGORIES } from './materials.js';
+import { CATEGORIES, standOf } from './materials.js';
 import { rand, gauss, clamp, setMsg } from './utils.js';
 import { nodes, hands, player } from './state.js';
 import { camera, ROOM, SURF, VIEWS, view, orbit, surfacePoint, pick, fitCamera, updateCamera, roomEdges, roomSolids,
@@ -56,26 +56,22 @@ const walking = () => !!VIEWS[view.i].walk;
 CATEGORIES.forEach(c => { c.col = new THREE.Color(); });   // set per theme in applyTheme
 function addCluster(surf, ci, cu, b0, h) {   // all materials of category ci around spot cu on a screen from b0, h high
   const cv = b0 + h * (0.5 + (rand() - 0.5) * 0.3), sc = Math.min(1, 2 * h / ROOM.H);   // smaller clouds on a small screen (a TV)
-  for (const [name, desc, image] of CATEGORIES[ci].items) {
+  CATEGORIES[ci].items.forEach(([name, desc, image], i) => {
     const a = cu + gauss() * 0.45 * sc, b = cv + gauss() * 0.55 * h / ROOM.H;
-    nodes.push({ name, desc, image, cat: ci, surf, a, b, pos: surfacePoint(surf, a, b), mem: 0, heat: 0, opens: 0,
+    nodes.push({ name, desc, image, stand: standOf(ci, i), cat: ci, surf, a, b, pos: surfacePoint(surf, a, b), mem: 0, heat: 0, opens: 0,
       sigma: (0.35 + rand() * 0.35) * sc });
-  }
+  });
 }
 const nCat = CATEGORIES.length;
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rand() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 for (const st of ROOM.stations)
   shuffle([...CATEGORIES.keys()]).forEach((ci, i) => addCluster(SURF.wall2, ci, st.a0 + (st.a1 - st.a0) * (i + 0.5) / nCat, st.b0, st.b1 - st.b0));
 for (let ci = 0; ci < nCat; ci++) addCluster(SURF.endNear, ci, ROOM.endW * (ci + 0.5) / nCat, 0, ROOM.endH);
-// Twins: the portal carries the materials of the interactive screen, spread along its walls: what is opened
-// there glows in the portal, at the other end. (A corridor screen's material is its own twin: the mirror opposite shows it.)
-const TWIN = new Map([[SURF.endNear, SURF.arch]]);
-for (const n of nodes.slice()) {
-  const surf = TWIN.get(n.surf), toArch = surf === SURF.arch;
-  if (!surf) { n.twin = n; continue; }
-  const a = toArch ? n.a / ROOM.endW * ROOM.arch.L : n.a, b = toArch ? n.b / ROOM.endH * ROOM.arch.D : n.b;
-  n.twin = { ...n, surf, a, b, pos: surfacePoint(surf, a, b), twin: n };
-  nodes.push(n.twin);
+// The portal carries the materials of the interactive screen too, spread along its walls (only shown there:
+// nothing on the touch wall changes the portal).
+for (const n of nodes.filter(n => n.surf === SURF.endNear)) {
+  const a = n.a / ROOM.endW * ROOM.arch.L, b = n.b / ROOM.endH * ROOM.arch.D;
+  nodes.push({ ...n, surf: SURF.arch, a, b, pos: surfacePoint(SURF.arch, a, b) });
 }
 // Materials blend into each other: every material leans toward its nearest neighbour of another
 // category on the same wall. A wide filament bridges the two, and particles take on the colour of
@@ -115,11 +111,10 @@ const homeTex = Object.assign(new THREE.DataTexture(homeData, SIZE, SIZE, THREE.
 const touch = createTouchWall({
   onOpen: (n, p) => chime(n.cat, p, 0.6),
   onFilter: (cat, p) => chime(cat, p, 0.4),
-  onPick: n => {   // a card chosen: remembered, and the portal builds itself out of it
+  onPick: n => {   // a card chosen: remembered (the collective memory), its sound
     n.opens++;
     n.mem = Math.min(1, n.mem + 0.15);
     chime(n.cat, n.pos);
-    portal.show(n.cat);
   },
 });
 scene.add(touch.group);
@@ -131,7 +126,6 @@ const wallUniforms = {   // shared by the simulation and the renderer
   uScreen: { value: new THREE.Vector4(Math.abs(ROOM.stations[0].z), Math.abs(ROOM.stations[1].z), ROOM.screen.w / 2, 0) },   // outer, inner TV
   uScreenY: { value: new THREE.Vector2(ROOM.screen.y, ROOM.screen.y + ROOM.screen.h) },
   uArch: { value: new THREE.Vector4(ROOM.arch.z, ROOM.arch.R, ROOM.arch.h, ROOM.arch.D / 2) },
-  uArchBuild: { value: new THREE.Vector4(0, 0, 1, 1) },   // set by updatePortal
 };
 
 const velVar = gpu.addVariable('textureVelocity', velShader, vel0);
@@ -151,7 +145,7 @@ Object.assign(vu, wallUniforms, {
   ...touch.uniforms,
 });
 Object.assign(posVar.material.uniforms, wallUniforms, { uDt: vu.uDt, tHome: vu.tHome });
-window.dataWeb = { CFG, uniforms: vu, player, leds, scene, get portal() { return portal; }, get fps() { return fps; }, renderer, camera };   // live tuning from the console, e.g. dataWeb.uniforms.uFlow.value = 1
+window.dataWeb = { CFG, uniforms: vu, player, leds, scene, get fps() { return fps; }, renderer, camera };   // live tuning from the console, e.g. dataWeb.uniforms.uFlow.value = 1
 const gpuErr = gpu.init();
 if (gpuErr) setMsg('GPU simulation failed: ' + gpuErr);
 
@@ -305,7 +299,7 @@ const xr = createXR(renderer, scene, {
 const tmpTarget = new THREE.Vector3(), tmpTip = new THREE.Vector3(), tmpPrev = new THREE.Vector3(), tmpVel = new THREE.Vector3(), aim = new THREE.Vector2();
 // at: the point on a screen the hand is on (null: none) · down: pressing
 // Only the touch wall answers a hand: the corridor screens follow whoever walks past (uWindK), the portal is
-// only the particle system (it builds itself out of a card chosen on the touch wall)
+// only the particle system
 function aimHand(h, at, down) {
   if (!at || !atEnd(at)) { h.active = false; return; }
   if (!h.active) { h.pos.copy(at); h.vel.set(0, 0, 0); }
@@ -356,8 +350,6 @@ function updateHands(dt) {
 }
 
 // ─── Collective memory: materials near a hand light up and are remembered ───
-// A material touched on the interactive screen also glows in its twin, on the portal.
-const ENDS = new Set([SURF.arch, SURF.endNear]);
 const atEnd = p => p.z > ROOM.front + 0.5;   // on the interactive screen (the touch wall)
 function updateMemory(dt) {
   for (const n of nodes) {
@@ -368,34 +360,14 @@ function updateMemory(dt) {
   }
   nodes.forEach((n, i) => {
     nodeData[i * 4] = n.mem;
-    nodeData[i * 4 + 1] = Math.max(n.heat, n.twin.heat * CFG.echo, touch.glow(n));
+    nodeData[i * 4 + 1] = Math.max(n.heat, touch.glow(n));
   });
   nodeTex.needsUpdate = true;
 }
 
-// ─── The portal: an LED tunnel that builds itself out of a material ──────────
-// Idle, the material web drifts over it (the twins of the interactive screen's materials); no interaction. A
-// material chosen on the interactive screen makes the particles settle into blocks
-// of that material, like the stones of a wall (materials.js: arch = block length, rows); walking through it, its chord sounds overhead.
-const tmpSound = new THREE.Vector3();
-const portal = {
-  build: 0, cat: 0, echoUntil: -1, side: 1,
-  show(cat) { this.cat = cat; this.echoUntil = time + CFG.archEcho; },
-  update(dt) {
-    const { arch } = ROOM, k = CFG.unitsPerMetre, p = player.pos;
-    const want = time < this.echoUntil ? 1 : 0;   // only a material chosen on the interactive screen builds it
-    this.build += (want - this.build) * (1 - Math.exp(-dt * (want ? 0.9 : 0.5)));
-    const side = Math.sign(p.z - arch.z) || 1;   // walking through it, either way
-    if (walking() && side !== this.side && Math.abs(p.x) < arch.R) chime(this.cat, tmpSound.set(0, arch.h, arch.z), 1.6);
-    this.side = side;
-    const [len, rows] = CATEGORIES[this.cat].arch;
-    vu.uArchBuild.value.set(this.build, this.cat, len * k, rows);
-  },
-};
-
 // ─── Light from the screens and the portal, and off the floor ───────────────
 // In the dark corridor the screens are the main light: each throws the colour it shows across the floor and
-// onto the curtains opposite (an area light the size of the screen), and so does the interactive screen; the portal lights its passage in its material's colour. Some
+// onto the curtains opposite (an area light the size of the screen), and so does the interactive screen; the portal lights its passage. Some
 // of the light on the floor bounces back up (a hemisphere light from below, white as the LED lines),
 // lifting the curtains and the ceiling a little.
 RectAreaLightUniformsLib.init();
@@ -425,7 +397,7 @@ function updateScreenLight() {
     l.color.copy(avgCol);
     l.intensity = CFG.screenLight * dim;
   }
-  portalLight.color.copy(avgCol).lerp(CATEGORIES[portal.cat].col, portal.build);
+  portalLight.color.copy(avgCol);
   portalLight.intensity = CFG.portalLight * dim;
   bounce.groundColor.copy(leds.average);
 }
@@ -477,13 +449,6 @@ function drawOverlay() {
   }
   octx.font = '600 11px ui-sans-serif, -apple-system, Helvetica, Arial, sans-serif';
   octx.textAlign = 'center';
-  if (portal.build > 0.05) {   // the portal's material, small, above it
-    const [x, y, ahead] = toScreen(tmpScreen.set(0, ROOM.arch.h + ROOM.arch.frame + 0.3 * CFG.unitsPerMetre, ROOM.arch.z));
-    if (ahead) {
-      octx.fillStyle = `rgba(${THEMES[CFG.theme].ink},${0.75 * portal.build})`;
-      octx.fillText(CATEGORIES[portal.cat].name.toUpperCase(), x, y);
-    }
-  }
   octx.textAlign = 'start';
   for (const h of hands) {
     if (!h.active) continue;
@@ -510,7 +475,6 @@ function updateStats(now) {
     `particles    ${(COUNT / 1000).toFixed(0)}k · ${nodes.length} materials\n` +
     `pointer      ${player.locked ? 'locked' : 'free'}\n` +
     `remembered   ${remembered} materials\n` +
-    `portal       ${CATEGORIES[portal.cat].name} · ${(portal.build * 100).toFixed(0)}%\n` +
     `sound        ${sound.on ? 'on' : 'off'}${calm ? ' · emergency' : ''}`;
 }
 window.addEventListener('keydown', e => {
@@ -594,7 +558,6 @@ function frame() {
   updateView(dt);
   updateHands(dt);
   touch.update(dt, time, sensed());
-  portal.update(dt);
   updateScreenLight();
   updateMemory(dt);
   vu.uTime.value = time; vu.uDt.value = dt;

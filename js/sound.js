@@ -6,8 +6,7 @@ import { CATEGORIES } from './materials.js';
 
 // ─── Sound: calm, spatial ambience that follows the hands ───────────────────
 // Everything is generated live with Web Audio, no sound files. The listener is where the camera is, so
-// every sound comes from its place in the room: each screen is a station with its own speaker, the
-// portal sounds overhead as you walk through it.
+// every sound comes from its place in the room: each screen is a station with its own speaker.
 // D major pentatonic: each category has its own note, so moving through the web is audible.
 const SCALE = [293.66, 329.63, 369.99, 440.0, 493.88, 587.33, 659.25];
 const PAD = [73.42, 110.0, 146.83, 185.0, 220.0, 329.63];   // open D chord for the drone
