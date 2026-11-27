@@ -91,6 +91,7 @@ export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
   const rigM = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), prev = new THREE.Vector3();
   const r = new THREE.Ray(), hit = new THREE.Vector3(), floor = new THREE.Vector3(), d = new THREE.Vector3();
   const aims = inputs.map(() => [null, false]);
+  const tipPos = inputs.map(() => new THREE.Vector3());
   return {
     get on() { return renderer.xr.isPresenting; },
     // the head this frame → the camera (both eyes), and the visitor's position (the wind, the portal)
@@ -144,6 +145,15 @@ export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
       });
       spot.visible = show;
       return aims;
+    },
+    // per hand: where its index fingertip is (world units; a controller: its tip), null when not tracked.
+    // The touch wall (main.js, touchwall.js) is touched with this, not pointed at.
+    tips() {
+      return inputs.map((x, i) => {
+        const j = x.hand.joints?.['index-finger-tip'];
+        if (j?.visible) return tipPos[i].setFromMatrixPosition(j.matrixWorld);
+        return x.ray.visible ? tipPos[i].setFromMatrixPosition(x.ray.matrixWorld) : null;
+      });
     },
     // c: null hides it; otherwise { image, cat, color, name, desc, partner, opens }
     card(i, c) {

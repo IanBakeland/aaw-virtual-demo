@@ -16,6 +16,7 @@ import { sound, toggleSound, updateSound, chime, setCalmSound } from './sound.js
 import { createLeds } from './leds.js';
 import { createHalls } from './halls.js';
 import { createXR } from './xr.js';
+import { createTouchWall } from './touchwall.js';
 
 // ─── Renderer + camera ──────────────────────────────────────────────────────
 const canvas = document.getElementById('gl');
@@ -113,6 +114,18 @@ for (let i = 0; i < COUNT; i++) {
 }
 const homeTex = Object.assign(new THREE.DataTexture(homeData, SIZE, SIZE, THREE.RGBAFormat, THREE.FloatType), { needsUpdate: true });
 const reveals = createReveals(homeData, SIZE);   // a stretch of a long wall turning into the selected material
+// the interactive screen as a touch wall (touchwall.js): cards and filters around a real touch
+const touch = createTouchWall({
+  onOpen: (n, p) => chime(n.cat, p, 0.6),
+  onFilter: (cat, p) => chime(cat, p, 0.4),
+  onPick: n => {   // a card chosen: remembered, and the portal builds itself out of it
+    n.opens++;
+    n.mem = Math.min(1, n.mem + 0.15);
+    chime(n.cat, n.pos);
+    portal.show(n.cat);
+  },
+});
+scene.add(touch.group);
 const wallUniforms = {   // shared by the simulation and the renderer
   uTime: { value: 0 }, ...reveals.uniforms,
   uO1: { value: SURF.wall1.o }, uN1: { value: SURF.wall1.n }, uO2: { value: SURF.wall2.o }, uN2: { value: SURF.wall2.n },
@@ -144,6 +157,7 @@ Object.assign(vu, wallUniforms, {
   uRadius: { value: CFG.handRadius }, uGrab: { value: CFG.grab }, uRelease: { value: CFG.release },
   uFollowK: { value: CFG.followK }, uStir: { value: CFG.stir },
   uOrbitOpen: { value: CFG.orbitOpen }, uOrbitPinch: { value: CFG.orbitPinch },
+  ...touch.uniforms,
 });
 Object.assign(posVar.material.uniforms, wallUniforms, { uDt: vu.uDt, tHome: vu.tHome });
 window.dataWeb = { CFG, uniforms: vu, reveals, player, leds, scene, get portal() { return portal; }, get fps() { return fps; }, renderer };   // live tuning from the console, e.g. dataWeb.uniforms.uFlow.value = 1
@@ -297,7 +311,7 @@ const xr = createXR(renderer, scene, {
   onEnd: () => { camera.fov = CFG.fov; setPR(); resize(); },   // (the headset left its own field of view on the camera)
 });
 
-const tmpTarget = new THREE.Vector3(), tmpPrev = new THREE.Vector3(), tmpVel = new THREE.Vector3(), aim = new THREE.Vector2();
+const tmpTarget = new THREE.Vector3(), tmpTip = new THREE.Vector3(), tmpPrev = new THREE.Vector3(), tmpVel = new THREE.Vector3(), aim = new THREE.Vector2();
 const echoes = hands.map(() => ({ pos: new THREE.Vector3(), w: 0 }));
 // at: the point on a screen the hand is on (null: none) · down: pressing
 function aimHand(h, at, down) {
@@ -309,11 +323,24 @@ function updateHands(dt) {
   // in VR your own hands (xr.js). Otherwise the mouse is the hand: with the pointer locked it points where
   // you look (the centre of the view), otherwise where the cursor is. Walking, it only reaches walls within
   // arm's length (CFG.reach).
-  if (xr.on) xr.aim().forEach(([at, down], i) => aimHand(hands[i], at, down));
-  else {
+  // The touch wall answers only a real touch: walking, your hand must reach it (touchReach); in VR it's your
+  // fingertip at the wall (touchNear stirs, touchDepth or through it touches), never a ray from afar.
+  const k = CFG.unitsPerMetre;
+  if (xr.on) {
+    const tips = xr.tips();
+    xr.aim().forEach(([at, down], i) => {
+      const t = tips[i];
+      const h = hands[i];
+      if (t && t.z > ROOM.zEnd - CFG.touchNear * k && t.z < ROOM.zEnd + 0.3 * k && Math.abs(t.x) <= ROOM.endW / 2 && t.y <= ROOM.endH) {
+        // touching from touchDepth, let go only 3 cm further out: a trembling fingertip doesn't tap twice
+        h.touching = ROOM.zEnd - t.z < (CFG.touchDepth + (h.touching ? 0.03 : 0)) * k;
+        aimHand(h, tmpTip.set(t.x, t.y, ROOM.zEnd - CFG.hoverLift), h.touching);
+      } else { h.touching = false; aimHand(h, at && !atEnd(at) && at, down); }
+    });
+  } else {
     aim.set(player.locked ? 0 : mouse.x / innerWidth * 2 - 1, player.locked ? 0 : 1 - mouse.y / innerHeight * 2);
     const ok = (player.locked || mouse.inside) && pick(aim.x, aim.y, CFG.hoverLift, tmpTarget)
-      && (!walking() || camera.position.distanceTo(tmpTarget) < CFG.reach * CFG.unitsPerMetre);
+      && (!walking() || camera.position.distanceTo(tmpTarget) < (atEnd(tmpTarget) ? CFG.touchReach : CFG.reach) * k);
     aimHand(hands[0], ok && tmpTarget, mouse.down);
   }
 
@@ -323,7 +350,8 @@ function updateHands(dt) {
     h.pinch += (h.pinchT - h.pinch) * Math.min(1, dt * 10);
     tmpVel.subVectors(h.pos, tmpPrev).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 12);
     h.vel.lerp(tmpVel, 0.3);
-    vu.uHand.value[i].set(h.pos.x, h.pos.y, h.pos.z, !h.active ? 0 : h.pinch > 0.5 ? 2 : 1);   // pressing gathers
+    // pressing gathers (on the touch wall it only stirs: the cards appear there, calmly)
+    vu.uHand.value[i].set(h.pos.x, h.pos.y, h.pos.z, !h.active ? 0 : h.pinch > 0.5 && !atEnd(h.pos) ? 2 : 1);
     if (h.active) vu.uHandVel.value[i].copy(h.vel); else vu.uHandVel.value[i].set(0, 0, 0);
     vu.uPinch.value[i] = longWallAt(h.pos) ? 0 : h.pinch;   // on the long walls pressing means "hold to reveal": no tight swarm
     // its echo: the same spot on the screen opposite (across the corridor), following a beat behind.
@@ -342,6 +370,7 @@ function updateHands(dt) {
 // A material revealed on a corridor screen beckons from the interactive screen, where its information
 // is, and from the portal.
 const ENDS = new Set([SURF.arch, SURF.endNear]);
+const atEnd = p => p.z > ROOM.front + 0.5;   // on the interactive screen (the touch wall)
 function updateMemory(dt) {
   const beacon = new Map();
   for (const r of reveals.active()) beacon.set(r.node.name, Math.max(beacon.get(r.node.name) ?? 0, r.morph));
@@ -354,7 +383,7 @@ function updateMemory(dt) {
   }
   nodes.forEach((n, i) => {
     nodeData[i * 4] = n.mem;
-    nodeData[i * 4 + 1] = Math.max(n.heat, n.twin.heat * CFG.echo, ENDS.has(n.surf) ? (beacon.get(n.name) ?? 0) * pulse : 0);
+    nodeData[i * 4 + 1] = Math.max(n.heat, n.twin.heat * CFG.echo, touch.glow(n), ENDS.has(n.surf) ? (beacon.get(n.name) ?? 0) * pulse : 0);
   });
   nodeTex.needsUpdate = true;
 }
@@ -430,11 +459,11 @@ function updateCards(dt) {
       reveals.select(h.revealNode, h.revealAt);   // (again every frame: keeps it showing while held)
     }
 
-    // what the hand is on: the material's name, shown next to it (walking)
-    h.label = !h.active ? '' : wall ? nearestOnWall(wall, h.pos).name : nearestEnd(h.pos)?.name ?? '';
+    // what the hand is on: the material's name, shown next to it (walking; the touch wall has its cards)
+    h.label = !h.active || atEnd(h.pos) ? '' : wall ? nearestOnWall(wall, h.pos).name : nearestEnd(h.pos)?.name ?? '';
 
-    // Interactive screen and portal: pinch / click near a material opens its card
-    if (want && !h.open && !wall) {
+    // The portal: pinch / click near a material opens its card (the interactive screen: touchwall.js)
+    if (want && !h.open && !wall && !atEnd(h.pos)) {
       const best = nearestEnd(h.pos);
       if (best) {
         h.open = true; h.node = best;
@@ -554,6 +583,7 @@ function applyTheme(name) {
   hall.set(th.room.fog).multiplyScalar(name === 'dark' ? 0.35 : 1);
   hand.setSkin(th.room.skin);
   swatchCache.clear();
+  touch.retheme();
   hands.forEach((h, i) => { if (h.open && h.node) openCard(i, h.node); });
 }
 
@@ -644,7 +674,7 @@ function updateStats(now) {
 window.addEventListener('keydown', e => {
   switch (e.key.toLowerCase()) {
     case 'i': debug = !debug; panel.classList.toggle('hidden', !debug); break;   // developer stats + hand reach rings
-    case 'r': nodes.forEach(n => { n.mem = 0; }); reveals.reset(); break;
+    case 'r': nodes.forEach(n => { n.mem = 0; }); reveals.reset(); touch.reset(); break;
     case 'n': toggleSound(); break;    // (S walks)
     case 'e': setCalm(!calm); break;   // emergency
     case 't': applyTheme(CFG.theme === 'dark' ? 'light' : 'dark'); break;
@@ -693,13 +723,19 @@ let hintText = '';
 function updateHint() {
   const text = walking() && !player.locked
     ? (player.lockFailed ? 'W A S D to walk · drag with the right mouse button to look · hold on a screen to change it'
-      : 'Click to step in · W A S D to walk · hold on a screen to change it · walk through the portal · Esc to let go')
+      : 'Click to step in · W A S D to walk · hold on a screen to change it · touch the big screen up close · Esc to let go')
     : walking() || mouse.moved ? '' : 'Move your mouse through the cloud · hold on a screen to change it';
   if (text !== hintText) { hintText = text; hint.textContent = text; }
   hint.style.opacity = text ? 1 : 0;
 }
 
 // ─── Main loop ──────────────────────────────────────────────────────────────
+// whoever the touch wall senses in front of it: you, walking (or in VR); in the other views the cursor on it
+function sensed() {
+  const p = player.pos, k = CFG.unitsPerMetre;
+  if (walking()) return p.z < ROOM.zEnd && p.z > ROOM.zEnd - CFG.senseDist * k && Math.abs(p.x) < ROOM.endW / 2 + 0.5 * k ? p : null;
+  return hands[0].active && atEnd(hands[0].target) ? hands[0].target : null;
+}
 let last = performance.now(), time = 0;
 function frame() {
   const now = performance.now();   // (not the loop's own time: a headset's clock may start elsewhere)
@@ -713,6 +749,7 @@ function frame() {
   updateLight(dt);
   updateView(dt);
   updateHands(dt);
+  touch.update(dt, time, sensed());
   portal.update(dt);
   reveals.update(dt);
   updateScreenLight();

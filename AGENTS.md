@@ -33,7 +33,8 @@ css/style.css     all styles
 js/main.js        entry: renderer, scene, GPU sim setup, interaction, cards, overlay, UI, main loop
 js/room.js        room: curtained walls, screens + mirrors, portal, skylight roof, zebra crossings, surfacePoint, pick, views + camera, edges, free zones
 js/walk.js        first-person walking: keys, pointer lock, mouse look, collision areas
-js/xr.js          VR (WebXR, Quest Browser): headset camera, hand rays + pinch, teleport, cards on the screen / portal
+js/xr.js          VR (WebXR, Quest Browser): headset camera, hand rays + pinch, fingertips, teleport, cards on the portal
+js/touchwall.js   the interactive screen as a touch wall: senses who stands in front, call to touch, cards + filters on the wall
 quest-mirror.sh   live view of the Quest wearer's eye on the Mac, over USB or Wi-Fi (adb + ffplay)
 manifest.webmanifest, sw.js, icons/   the installable Quest app: name + icon, offline cache (https only)
 quest-app/        Quest app (APK) via Meta's Bubblewrap: build.sh, twa-manifest.json; keystore stays local
@@ -101,7 +102,8 @@ Never claim a feature works without having done this. If something could not be 
 | pressing (mouse button) | gathers particles around the hand; pointing alone only stirs |
 | mouse move | walking: look (hand points at the view's centre) · other views: disturb particles |
 | hold 1 s (mouse button) | corridor screen: reveal the nearest material on the whole screen; stays while held + 15 s |
-| click | interactive screen: open its card (the portal shows it too) · portal (its inside): the same, and it builds itself out of it |
+| press within 1 m | interactive screen (touch wall): cards + filters around the hand; tap a filter / card (the portal builds itself out of a chosen card) · nothing from afar |
+| click | portal (its inside): open its card, and it builds itself out of it |
 | E | emergency mode: white light, sound off |
 | Esc / click empty | close card |
 | Tab / arrows, Enter | cycle / select materials by keyboard |
@@ -113,6 +115,7 @@ Never claim a feature works without having done this. If something could not be 
 | touchpad 2 fingers | swipe: turn camera · pinch: zoom |
 | 0 | walking: back to the entrance · other views: reset camera |
 | VR: point + pinch | press / hold 1 s to reveal / open a card · pinch on the floor and let go: step there |
+| VR: fingertip on the interactive screen | touch: cards + filters, tap a filter / card |
 
 ## Definition of done (per milestone)
 
