@@ -146,7 +146,7 @@ const vu = velVar.material.uniforms;
 Object.assign(vu, wallUniforms, {
   uDt: { value: 0.016 }, tHome: { value: homeTex },
   uHand: { value: [new THREE.Vector4(), new THREE.Vector4()] },
-  uWalker: { value: new THREE.Vector4(0, 0, 0, CFG.windReach * CFG.unitsPerMetre) }, uWalkerVel: { value: new THREE.Vector3() },
+  uWalker: { value: new THREE.Vector4(0, 0, 0, CFG.windReach * CFG.unitsPerMetre) }, uWalkerVel: { value: new THREE.Vector3() }, uWindK: { value: new THREE.Vector4() },
   uEchoVel: { value: [new THREE.Vector3(), new THREE.Vector3()] },
   uEchoK: { value: CFG.echoRipple },
   uHandVel: { value: [new THREE.Vector3(), new THREE.Vector3()] },
@@ -314,8 +314,10 @@ const xr = createXR(renderer, scene, {
 const tmpTarget = new THREE.Vector3(), tmpTip = new THREE.Vector3(), tmpPrev = new THREE.Vector3(), tmpVel = new THREE.Vector3(), aim = new THREE.Vector2();
 const echoes = hands.map(() => ({ pos: new THREE.Vector3(), w: 0 }));
 // at: the point on a screen the hand is on (null: none) · down: pressing
+// Only the touch wall answers a hand: the corridor screens follow whoever walks past (uWindK), the portal is
+// only the particle system (it builds itself out of a card chosen on the touch wall)
 function aimHand(h, at, down) {
-  if (!at) { h.active = false; return; }
+  if (!at || !atEnd(at)) { h.active = false; return; }
   if (!h.active) { h.pos.copy(at); h.vel.set(0, 0, 0); }
   h.active = true; h.target.copy(at); h.pinchT = down ? 1 : 0;
 }
@@ -730,9 +732,9 @@ resize();
 let hintText = '';
 function updateHint() {
   const text = walking() && !player.locked
-    ? (player.lockFailed ? 'W A S D to walk · drag with the right mouse button to look · hold on a screen to change it'
-      : 'Click to step in · W A S D to walk · hold on a screen to change it · touch the big screen up close · Esc to let go')
-    : walking() || mouse.moved ? '' : 'Move your mouse through the cloud · hold on a screen to change it';
+    ? (player.lockFailed ? 'W A S D to walk · drag with the right mouse button to look · touch the big screen up close'
+      : 'Click to step in · W A S D to walk past the screens · touch the big screen up close · Esc to let go')
+    : walking() || mouse.moved ? '' : 'Press V to walk · touch the big screen';
   if (text !== hintText) { hintText = text; hint.textContent = text; }
   hint.style.opacity = text ? 1 : 0;
 }
@@ -751,9 +753,10 @@ function frame() {
   last = now; time += dt;
   fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05;
   if (xr.on) xr.update(dt); else if (walking()) updateWalk(dt);
-  // the walking visitor's wind (body at chest height)
+  // the walking visitor carries the particles along (body at chest height); standing still, not at all
   vu.uWalker.value.set(player.pos.x, 1.3 * CFG.unitsPerMetre, player.pos.z, vu.uWalker.value.w);
-  vu.uWalkerVel.value.copy(player.vel).multiplyScalar(walking() ? CFG.wind : 0);
+  vu.uWalkerVel.value.copy(player.vel);
+  vu.uWindK.value.fromArray(CFG.windK).multiplyScalar(walking() ? clamp(player.vel.length() / (0.5 * CFG.unitsPerMetre), 0, 1) : 0);
   updateLight(dt);
   updateView(dt);
   updateHands(dt);

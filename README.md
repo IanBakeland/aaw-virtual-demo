@@ -22,9 +22,8 @@ The same page runs in the **Quest Browser**: an *ENTER VR* button appears wherev
 a hand model that follows your fingers (the WebXR generic hand, skin colour `CFG.xrHand`).
 
 - **point + pinch** = press: the hand's pointing ray (the system's own, as in the Quest menus) goes through the same
-  `pick()` as the mouse, within arm's reach (`CFG.reach`). Hold the pinch 1 s on a corridor screen to reveal a
-  material (the ray brightens as it fills up); pinch on the portal opens the card: a small panel on the LED wall
-  on the material's side.
+  `pick()` as the mouse. Only the touch wall answers it: the corridor screens follow you as you walk past, the
+  portal is only the particle system.
 - **touch** = the interactive screen (a touch wall): walk up to it and put your fingertip on it (`CFG.touchNear`
   stirs, `CFG.touchDepth` or through it touches), or from up to 3 m point at it and reach your arm out
   (fingertip `CFG.pokeReach`, 55 cm, out from your head) or pinch; a ray from further away does nothing there.
@@ -154,8 +153,8 @@ How it fits in:
   the corridor, the entrance corridor and the zones between the corridor's open ends and the monumental
   walls, never closer than 35 cm to a wall; against a wall you slide along it.
 - The mouse is still hand 0 and goes through the same `pick()`; with the pointer locked it aims at the
-  centre of the view. So stirring, the 1 s hold-to-reveal, the cards on the monumental walls, the echo,
-  memory, glow and sound all work unchanged. While walking, `pick()` also knows the walls without a
+  centre of the view. Only the touch wall answers it (`aimHand`); the corridor screens follow the walker
+  instead, the portal has no interaction. While walking, `pick()` also knows the walls without a
   projection (entrance walls, ceilings), so the hand can't reach through them.
 - `hand.js` is a procedural hand (no 3D files): its own scene and lights, drawn in a second pass so it never
   pokes into a wall. Relaxed when nothing is in reach, pointing (with the material's name next to the
@@ -200,13 +199,11 @@ How it fits in:
 | click | walking: step in (locks the pointer) · Esc gives the cursor back |
 | W A S D / arrows | walk (2.5 m/s) · Shift runs (5 m/s) |
 | Space | jump (≈50 cm) |
-| mouse | walking: look around, the hand points where you look (pointing stirs lightly, nothing gathers) · other views: stir the particles |
-| press (hold the mouse button) | the particles near your hand gather and swirl around it (only while pressing) |
-| walking past a wall | a slight wind: nearby particles drift along with your movement (`CFG.wind`, `CFG.windReach`) |
+| mouse | walking: look around, the hand points where you look · only the touch wall answers the hand |
+| walking past a wall | the particles are carried along with you: on the corridor screens strongly (left to right when you pass left to right), on the touch wall softly, the portal not at all (`CFG.windK`, `CFG.windReach`); standing still, nothing |
 | right mouse drag | walking without pointer lock (where the browser doesn't allow it): look around |
-| hold 1 s (mouse button) | corridor screen (within reach): the screen turns into the nearest material; stays while held + 15 s |
 | interactive screen (touch wall) | walk up to it (a call appears) · press on it within 3 m: cards + filters appear around your hand · tap a filter / a card · in the other views the cursor on it counts as someone in front |
-| press / click on the portal's inside | gathers the particles / opens the material's card, the portal builds itself out of it |
+| portal | no interaction: only the particle system; it builds itself out of a card chosen on the touch wall |
 | walk through the portal | its chord sounds |
 | E | emergency mode: white light, sound off, exits free |
 | I | developer stats (fps, particles) + hand reach rings |
@@ -216,7 +213,7 @@ How it fits in:
 | V | view: walk → overview → portal → screen half 1 → screen half 2 → interactive screen → plan (free zones in green) |
 | touchpad 2 fingers | other views: swipe to turn the camera around the view · pinch: zoom |
 | 0 | walking: back to the entrance · other views: reset the camera |
-| VR: point + pinch | press / hold 1 s to reveal / open a card, as with the mouse button |
+| VR: point + pinch | press, as with the mouse button (only on the touch wall) |
 | VR: pinch on the floor, let go | step there |
 
 Camera hand tracking (MediaPipe) and the on-screen controls panel were removed on this branch: the mouse

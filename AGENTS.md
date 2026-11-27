@@ -98,12 +98,10 @@ Never claim a feature works without having done this. If something could not be 
 | Input | Action |
 |---|---|
 | click | walking: step in (pointer lock) · Esc releases |
-| W A S D / arrows, Shift, Space | walk, run, jump (walking past moves nearby particles like a slight wind) |
-| pressing (mouse button) | gathers particles around the hand; pointing alone only stirs |
-| mouse move | walking: look (hand points at the view's centre) · other views: disturb particles |
-| hold 1 s (mouse button) | corridor screen: reveal the nearest material on the whole screen; stays while held + 15 s |
+| W A S D / arrows, Shift, Space | walk, run, jump (walking past the corridor screens carries their particles along with you, strongly) |
+| mouse move | walking: look (hand points at the view's centre) · only the touch wall answers the hand |
 | press within 3 m | interactive screen (touch wall): cards + filters around the hand; tap a filter / card (the portal builds itself out of a chosen card) · nothing from afar |
-| click | portal (its inside): open its card, and it builds itself out of it |
+| portal | no interaction, only the particle system (builds itself out of a card chosen on the touch wall) |
 | E | emergency mode: white light, sound off |
 | Esc / click empty | close card |
 | Tab / arrows, Enter | cycle / select materials by keyboard |
@@ -114,7 +112,7 @@ Never claim a feature works without having done this. If something could not be 
 | V | view: walk, overview, portal, screen half 1, screen half 2, interactive screen, plan (free zones) |
 | touchpad 2 fingers | swipe: turn camera · pinch: zoom |
 | 0 | walking: back to the entrance · other views: reset camera |
-| VR: point + pinch | press / hold 1 s to reveal / open a card · pinch on the floor and let go: step there |
+| VR: point + pinch | press (only on the touch wall) · pinch on the floor and let go: step there |
 | VR: fingertip on the interactive screen, or point + reach out within 3 m | touch: cards + filters, tap a filter / card |
 | VR controllers | shown as hands · trigger (or grip) = press, also on the touch wall within 3 m · left stick walks · right stick turns smoothly |
 

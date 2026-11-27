@@ -84,7 +84,8 @@ uniform float uDt, uEchoK;
 uniform sampler2D tHome;
 uniform vec4 uHand[2];       // xyz = position, w = 0 none · 1 there (stirs) · 2 pressing (also gathers particles)
 uniform vec4 uWalker;        // the walking visitor: xyz = body position, w = reach of their wind
-uniform vec3 uWalkerVel;     // their wind: walking velocity × strength (0 when not walking)
+uniform vec3 uWalkerVel;     // their walking velocity
+uniform vec4 uWindK;         // how strongly they carry the particles along, per surface (0 when standing or not walking)
 uniform vec3 uHandVel[2];
 uniform float uPinch[2];
 uniform vec3 uEchoVel[2];
@@ -168,11 +169,12 @@ void main(){
   }
   attach = clamp(attach + (inf * uGrab - uRelease) * uDt, 0.0, 1.0);
 
-  // the visitor walking by moves the air: a slight wind along their path, fading with distance
-  // (vertical distance counts half, so it reaches the whole height of the wall beside them)
+  // the visitor walking by carries the particles along: they take on the visitor's velocity (never more),
+  // fading with distance (vertical distance counts half, so it reaches the whole height of the wall beside them)
   vec3 dw = p - uWalker.xyz;
   dw.y *= 0.5;
-  f += uWalkerVel * exp(-dot(dw, dw) / (uWalker.w * uWalker.w));
+  float wk = w == 0.0 ? uWindK.x : w == 1.0 ? uWindK.y : w == 2.0 ? uWindK.z : uWindK.w;
+  f += (uWalkerVel - v) * wk * exp(-dot(dw, dw) / (uWalker.w * uWalker.w));
 
   // echoes: what happens on one wall ripples out at the same spot on the opposite wall. They only
   // push, never grab, so whoever stands at the other wall keeps full control of it.
