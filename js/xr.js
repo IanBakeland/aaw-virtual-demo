@@ -31,7 +31,7 @@ export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
     const beam = new THREE.Line(line, new THREE.LineBasicMaterial({ color: 0xece6d3, transparent: true, depthWrite: false }));
     ray.add(beam);
     rig.add(ray, hand);
-    const x = { ray, hand, beam, down: false, sel: false, sq: false, was: false, step: false, source: null };
+    const x = { ray, hand, beam, down: false, sel: false, sq: false, was: false, step: false, source: null, run: false };
     // pinch, or on a controller the trigger or the grip
     const press = () => { x.down = x.sel || x.sq; };
     ray.addEventListener('selectstart', () => { x.sel = true; press(); });
@@ -100,8 +100,9 @@ export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
     get on() { return renderer.xr.isPresenting; },
     // the head this frame → the camera (both eyes), and the visitor's position (the wind, the portal)
     update(dt) {
-      // the controllers: the left stick walks where you look (sliding along walls), the right one turns
-      // around your head, smoothly (xrTurn); each controller's hand presses while you press
+      // the controllers: the left stick walks where you look (sliding along walls); clicking it in runs
+      // (xrRunSpeed) until you let the stick go; the right one turns around your head, smoothly (xrTurn);
+      // each controller's hand presses while you press
       for (const x of inputs) {
         const s = x.source, gp = s?.gamepad;
         x.glove.hand.visible = !!s && !s.hand;
@@ -109,10 +110,11 @@ export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
         x.glove.pose(x.down ? 'press' : 'point', 1 - Math.exp(-dt * 12));
         const ax = gp?.axes[2] ?? 0, ay = gp?.axes[3] ?? 0, p = camera.position;
         if (s.handedness === 'left') {
-          if (Math.hypot(ax, ay) < 0.15) continue;   // dead zone
+          if (gp?.buttons[3]?.pressed) x.run = true;   // the stick clicked in (xr-standard: button 3)
+          if (Math.hypot(ax, ay) < 0.15) { x.run = false; continue; }   // dead zone: let go, back to walking
           right.setFromMatrixColumn(camera.matrixWorld, 0).setY(0).normalize();
           back.setFromMatrixColumn(camera.matrixWorld, 2).setY(0).normalize();
-          step.copy(right).multiplyScalar(ax).addScaledVector(back, ay).clampLength(0, 1).multiplyScalar(CFG.xrWalkSpeed * k * dt);
+          step.copy(right).multiplyScalar(ax).addScaledVector(back, ay).clampLength(0, 1).multiplyScalar((x.run ? CFG.xrRunSpeed : CFG.xrWalkSpeed) * k * dt);
           const sx = walkable(p.x + step.x, p.z) ? step.x : 0;   // one axis at a time: slide along a wall
           rig.position.x += sx;
           if (walkable(p.x + sx, p.z + step.z)) rig.position.z += step.z;
