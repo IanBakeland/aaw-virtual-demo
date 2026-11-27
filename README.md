@@ -28,7 +28,7 @@ a hand model that follows your fingers (the WebXR generic hand, skin colour `CFG
   stirs, `CFG.touchDepth` or through it touches), or from up to 3 m point at it and reach your arm out
   (fingertip `CFG.pokeReach`, 55 cm, out from your head) or pinch; a ray from further away does nothing there.
 - **controllers** show as hands too (pointing along the ray): the **trigger** (or the grip) is the press, also
-  for the touch wall within 3 m; the **left stick** walks where you look (`CFG.xrWalkSpeed`, 2 m/s, sliding
+  for the touch wall within 3 m; the **left stick** walks where you look (`CFG.xrWalkSpeed`, 5 m/s, sliding
   along walls), the **right stick** turns smoothly, up to 90°/s (`CFG.xrTurn`).
 - **pinch on the floor, let go** = step there (a ring shows where; `CFG.teleportReach`, 8 m). You can also just walk
   in your play area.
