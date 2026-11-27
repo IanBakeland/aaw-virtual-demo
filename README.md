@@ -85,8 +85,8 @@ projectors and cameras along the whole corridor are too expensive):
 - **Free zones** for the emergency routes: both corridor ends, and the crossing in the middle between the
   entrance (Wall 1) and the **emergency exit** opposite it (Wall 2, behind a strip curtain, green EXIT sign).
   The **Plan** view shows them in green.
-- **Screens**: two 85" TVs on Wall 2, the exit wall (one in each half, 1.88 × 1.06 m, centre at about 1.5 m,
-  never in front of the exit), each
+- **Screens**: four 85" TVs on Wall 2, the exit wall (a pair side by side in each half, 10 cm apart,
+  1.88 × 1.06 m each, centre at about 1.5 m, never in front of the exit), each
   with a **mirror** the same size opposite it on Wall 1 (real reflections of the particles and the LED lines).
   Holding on a screen for 1 s turns the whole screen into the nearest material (the Option C shapes).
 - **LED lines** (`leds.js`): one long white LED strip flush in the floor along each side of the zebra crossing

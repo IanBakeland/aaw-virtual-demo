@@ -20,8 +20,9 @@ export const CFG = {
   houseLights: 0,                           // the tube lights during the event (share of ceilingIntensity): off; on in an emergency
   jointEvery: 6,                            // metres between the saw-cut joints across the floor
   zebraStripe: 0.5, zebraWidth: 2,          // the zebra crossing down the whole corridor: stripe width (= gap), width across
-  // the screens in the corridor: two 85" TVs on Wall 2 (the exit wall), one in each half, a mirror the same size opposite each
+  // the screens in the corridor: four 85" TVs on Wall 2 (the exit wall), a pair side by side in each half, a mirror the same size opposite each
   screenW: 1.88, screenH: 1.06, screenY: 0.95,   // width, height (85" 16:9), bottom edge above the floor (centre at about 1.5 m)
+  screenGap: 0.1,                                // between the two TVs of a pair: their frames touch
   mirrorDim: 0.85,                          // how bright the screens look in the mirrors
   foilDim: 0.6,                             // how bright the portal's LED walls look in its foil ceiling (foil reflects less than glass)
   // the portal at one end (client meeting 02): a box tunnel of Matrix frames, LED walls left and right, a

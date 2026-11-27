@@ -42,7 +42,8 @@ export function createReveals(homeData, size) {
     for (let i = 0; i < count; i++) {
       const x = homeData[i * 4], z = homeData[i * 4 + 2];
       if (Math.abs(z) > ROOM.front + 1 || (x < 0) !== (surf === SURF.wall1)) continue;   // another wall
-      if (z + ROOM.front < st.a0 - 0.3 || z + ROOM.front > st.a1 + 0.3) continue;      // another screen
+      const pad = CFG.screenGap / 2 * CFG.unitsPerMetre;   // its neighbour is screenGap away
+      if (z + ROOM.front < st.a0 - pad || z + ROOM.front > st.a1 + pad) continue;      // another screen
       const own = targetData[i * 4 + 3];
       if (own >= 0 && slots[own].state !== 'free' && rand() < 0.5) continue;         // overlap: intertwine
       for (let k = 0; k < 6; k++) {
