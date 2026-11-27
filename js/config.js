@@ -107,6 +107,7 @@ export const CFG = {
   senseDist: 3,         // someone this close in front of it is sensed: the call to touch it appears in front of them
   touchReach: 3,        // walking: your hand reaches the wall from this far (eye to the spot touched); further away it's only seen
   touchNear: 0.3, touchDepth: 0.04,   // VR: a fingertip this close to the wall stirs it, this close (or through it) touches
+  pokeReach: 0.55,      // VR hand tracking: pointing at the touch wall (within touchReach) and reaching your fingertip this far out from your head touches it
   touchLinger: 6, touchFade: 1.6,     // nobody sensed any more: the cards and filters stay this long, then fade out over this
   touchCards: 4,        // material cards shown around the hand
   // collective memory
