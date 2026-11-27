@@ -23,8 +23,10 @@ a hand model that follows your fingers (the WebXR generic hand, skin colour `CFG
 
 - **point + pinch** = press: the hand's pointing ray (the system's own, as in the Quest menus) goes through the same
   `pick()` as the mouse, within arm's reach (`CFG.reach`). Hold the pinch 1 s on a corridor screen to reveal a
-  material (the ray brightens as it fills up); pinch on the interactive screen or the portal opens the card: a small
-  panel on the screen itself, beside the material; on the portal on the LED wall on the material's side.
+  material (the ray brightens as it fills up); pinch on the portal opens the card: a small panel on the LED wall
+  on the material's side.
+- **touch** = the interactive screen (a touch wall): walk up to it and put your fingertip on it (`CFG.touchNear`
+  stirs, `CFG.touchDepth` or through it touches); a ray from afar does nothing there.
 - **pinch on the floor, let go** = step there (a ring shows where; `CFG.teleportReach`, 8 m). You can also just walk
   in your play area.
 - Clicking *ENTER VR* also turns the sound on. Keys (E, T, R, …) still work from a keyboard on the page, not from
@@ -57,7 +59,8 @@ js/main.js        entry: scene, GPU simulation, cards, overlay, UI, main loop
 js/materials.js   material data: replace the placeholder content here
 js/room.js        the room: black corridor, exit, screens + mirrors, portal, interactive screen, views/camera, raycast, free zones
 js/walk.js        first-person walking: keys, pointer lock, mouse look, collision
-js/xr.js          VR (WebXR): headset camera, hand rays + pinch, teleport, cards on the screen / portal, VR button
+js/xr.js          VR (WebXR): headset camera, hand rays + pinch, fingertips (touch wall), teleport, cards on the portal, VR button
+js/touchwall.js   the interactive screen as a touch wall: sensing, the call to touch, cards + filters on the wall, linger and fade
 quest-mirror.sh   live view of the Quest wearer's eye on this Mac, over USB or Wi-Fi (adb + ffplay)
 manifest.webmanifest, sw.js, icons/   the installable app: name + icon, offline cache
 quest-app/        builds the Quest app (APK) with Bubblewrap: build.sh, twa-manifest.json
@@ -102,7 +105,15 @@ projectors and cameras along the whole corridor are too expensive):
   card and the particles settle into blocks of that material, like the stones of a wall (block length and rows
   per category: `arch` in `materials.js`), while the card is held and `archEcho` seconds after. A material opened on the interactive screen shows here too. Walking through it, its
   chord sounds overhead. It no longer builds itself just because someone walks up.
-- **The interactive screen** (7 × 3 m) across the other end: click (or pinch) a material to open its card.
+- **The interactive screen** (7 × 3 m) across the other end is a **touch wall** (`touchwall.js`, after the
+  storyboard): no gestures from afar, you have to stand at it. Whoever is sensed in front of it (`senseDist`
+  2.5 m) gets a call in front of them: the cloud parts calmly around a hand made of dots, "put your hand on the
+  screen". A touch (walking: press within `touchReach`, 1 m; VR: your fingertip) brings up four material cards
+  (the materials around your hand) and the seven category filters, on the wall itself. Tap a filter to show that
+  category (several: taken in turn); tap a card to choose it: its material glows and the portal builds itself out
+  of it ("shown in the portal"). Hand off, or walking along the wall: everything stays put while someone is
+  sensed. Nobody left: it stays `touchLinger` (6 s) and fades out softly (`touchFade`). The particles never
+  explode: they only make room around the cards and stir under your hand.
 - **Sound**: the listener follows the camera, so every station is its own speaker. Each category has its own
   timbre (`bell` in `materials.js`: wood short and warm, metal long and bright, glass high).
 - **Emergency mode** (`E`): steady white LED light, brighter ceiling lights, screens dimmed, sound off.
@@ -190,7 +201,7 @@ How it fits in:
 | walking past a wall | a slight wind: nearby particles drift along with your movement (`CFG.wind`, `CFG.windReach`) |
 | right mouse drag | walking without pointer lock (where the browser doesn't allow it): look around |
 | hold 1 s (mouse button) | corridor screen (within reach): the screen turns into the nearest material; stays while held + 15 s |
-| click on the interactive screen | open the material's card (the portal shows it too) |
+| interactive screen (touch wall) | walk up to it (a call appears) · press on it within 1 m: cards + filters appear around your hand · tap a filter / a card · in the other views the cursor on it counts as someone in front |
 | press / click on the portal's inside | gathers the particles / opens the material's card, the portal builds itself out of it |
 | walk through the portal | its chord sounds |
 | E | emergency mode: white light, sound off, exits free |

@@ -91,6 +91,8 @@ uniform vec3 uEchoVel[2];
 uniform float uFold, uFoldScale, uFoldSpeed, uNoiseScale, uNoiseSpeed, uFlow, uHomeK, uDrag, uMaxSpeed;
 uniform float uRadius, uGrab, uRelease, uFollowK, uStir, uOrbitOpen, uOrbitPinch;
 uniform vec3 uRevealDna[8];   // material DNA of each reveal: stiffness, folding, turbulence
+uniform vec4 uClear;          // the touch wall making room (touchwall.js): xy = centre, z = amount
+uniform vec2 uClearR;         // its half-width, half-height
 ${NOISE}
 ${WALLS}
 // The portal built: the home snapped into blocks along its walls, row after row across its depth, every
@@ -137,6 +139,13 @@ void main(){
     float b = uArchBuild.x;
     home = mix(home, archBlock(H.xyz), b);
     homeK *= 1.0 + 1.5 * b; fold *= 1.0 - 0.85 * b; flow *= 1.0 - 0.6 * b;
+  }
+  // the touch wall makes room: around its cards and filters (or its call to touch it) the cloud parts into
+  // a calm opening, the particles from inside settling softly along its rim
+  if (w == 3.0 && uClear.z > 0.0) {
+    vec2 q = (home.xy - uClear.xy) / uClearR;
+    float L = length(q);
+    if (L < 1.0) home.xy = uClear.xy + q / max(L, 1e-3) * mix(L, 1.0 + 0.2 * fract(seed * 7.13), uClear.z) * uClearR;
   }
 
   // rest shape: home displaced by slow, coherent noise → folding sheets
