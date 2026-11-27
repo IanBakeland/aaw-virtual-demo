@@ -41,7 +41,7 @@ uniform float uTime;
 uniform vec3 uO1, uN1, uO2, uN2;   // walls: a point on it, normal into the room
 uniform vec3 uBox;                 // half-size of the room, centred above the middle of the floor
 uniform vec3 uEnd;                 // interactive screen: z, half-width, height
-uniform vec4 uScreen;              // corridor screens: |z| of their centres (the same either side of the middle), half-width
+uniform vec4 uScreen;              // corridor screens: |z| of the outer and inner TV's centres (the same either side of the middle), half-width
 uniform vec2 uScreenY;             // their bottom, top
 uniform vec4 uArch;                // portal: z, half its inside width, its height, half its depth
 uniform vec4 uArchBuild;           // portal building itself: amount 0..1, category, block length, rows across the depth
