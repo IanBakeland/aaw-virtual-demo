@@ -68,7 +68,8 @@ export const CFG = {
   // walking past carries the cloud along with you: near you it slides up to windShift metres your way and
   // churns (per surface: Wall 1, the corridor screens on Wall 2, portal, interactive screen), within windReach
   // metres; any step counts the same (a slow step in VR shows as clearly), slower than windFrom m/s is standing
-  windK: [1, 1, 0, 0.3], windShift: 1, windReach: 3, windFrom: 0.1,
+  windK: [1, 1, 0, 0.3], windShift: 1.2, windReach: 3, windFrom: 0.1,
+  windPush: 10,         // the gusts running through it in your direction (world units/s²)
   // the room's surfaces and light (surfaces.js, room.js)
   wallTile: 2.4, floorTile: 3.1,   // metres per texture tile (detail); the colour variation repeats ~4× wider
   beamEvery: 6,         // metres between the beams under the corridor ceiling
