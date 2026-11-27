@@ -110,8 +110,8 @@ projectors and cameras along the whole corridor are too expensive):
   chord sounds overhead. It no longer builds itself just because someone walks up.
 - **The interactive screen** (7 × 3 m) across the other end is a **touch wall** (`touchwall.js`, after the
   storyboard): no gestures from afar, you have to stand at it. Whoever is sensed in front of it (`senseDist`
-  4 m) gets a call in front of them: the cloud parts calmly around a hand made of dots, "put your hand on the
-  screen". A touch (walking: press within `touchReach`, about 2 m; VR: your fingertip, or a pinch or trigger from as far) brings up four material cards
+  2 m) gets a call in front of them: the cloud parts calmly around a hand made of dots, "put your hand on the
+  screen". A touch (walking: press within `touchReach`, 2 m; VR: your fingertip, or a pinch or trigger from as far) brings up four material cards
   (the materials around your hand) and the seven category filters, on the wall itself. Tap a filter to show that
   category (several: taken in turn); tap a card to choose it: its material glows and the portal builds itself out
   of it ("shown in the portal"). Hand off, or walking along the wall: everything stays put while someone is
