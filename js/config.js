@@ -26,9 +26,8 @@ export const CFG = {
   mirrorDim: 0.85,                          // how bright the screens look in the mirrors
   foilDim: 0.6,                             // how bright the portal's LED walls look in its foil ceiling (foil reflects less than glass)
   // the portal at one end (client meeting 02): a box tunnel of Matrix frames, LED walls left and right, a
-  // reflective foil as its ceiling. Grab a material on it and it builds itself out of that material.
+  // reflective foil as its ceiling. No interaction: only the particle system.
   portalW: 3, portalH: 2.5, portalDepth: 3, portalFrame: 0.12,   // inside width (not decided yet: 3 m assumed), height, depth, frame
-  archEcho: 8,          // seconds it shows a material chosen on the interactive screen (at the other end)
   // white LED lines in the floor along both sides of the zebra crossing (leds.js)
   ledInset: 0.3,              // metres between the zebra crossing's edge and the lines
   ledBreak: 2.5,              // metres: the gap in the line on the entrance side (its width), so the way in stays open
@@ -91,7 +90,6 @@ export const CFG = {
   drag: 2.2,
   maxSpeed: 7,
   filamentShare: 0.4,   // share of particles on the bridges between neighbouring categories
-  echo: 0.6,            // how strongly a material touched on the interactive screen glows in its twin, on the portal
   // hands (only on the touch wall)
   handRadius: 1.3,      // world units: particles this close are stirred
   stir: 2.0,            // hand motion pushes the fluid

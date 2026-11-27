@@ -12,7 +12,7 @@ import { clamp } from './utils.js';
 //  · a touch: material cards (the materials around the hand) and the category filters appear around it
 //  · hand off, or walking along the wall: everything stays where it is while someone is sensed
 //  · a filter: the cards show that category (several: taken in turn, the first chosen first);
-//    a card: its material glows and the portal builds itself out of it
+//    a card: information on the material and its stand; tapped, it stands out and its material glows
 //  · nobody sensed: they stay touchLinger s, then fade out softly
 // Everything is drawn on the wall itself (canvas textures on planes), so it works the same in VR.
 // Layout in metres from the anchor (where it was touched), x as the visitor sees it (+ = their right = world -x).
@@ -68,16 +68,17 @@ function drawCard(el, n, focus) {
     ln += w + ' ';
   }
   lines.push(ln);
-  lines.slice(0, 5).forEach((l, i) => g.fillText(i === 4 && lines.length > 5 ? l.trim() + '…' : l, P, 288 + i * 23));
-  g.fillStyle = '#8a7f77'; g.font = `14px ${FONT}`;
-  g.fillText(PARTNER, P, focus ? H - 66 : H - P);
-  if (focus) {   // chosen: a band in its colour saying where it shows now
-    g.fillStyle = c.colors.light;
-    g.beginPath(); g.roundRect(4, H - 50, W - 8, 46, [0, 0, 16, 16]); g.fill();
-    g.fillStyle = '#ece6d3'; g.font = `600 14px ${FONT}`; g.letterSpacing = '2px';
-    g.fillText('SHOWN IN THE PORTAL', P, H - 21);
-    g.letterSpacing = '0px';
-  }
+  lines.slice(0, 5).forEach((l, i) => g.fillText(i === 4 && lines.length > 5 ? l.trim() + '…' : l, P, 286 + i * 23));
+  // where to find it: a band in its colour with the stand number, and the partner
+  g.fillStyle = c.colors.light;
+  g.beginPath(); g.roundRect(4, H - 58, W - 8, 54, [0, 0, 16, 16]); g.fill();
+  g.fillStyle = '#ece6d3'; g.font = `600 13px ${FONT}`; g.letterSpacing = '2px';
+  g.fillText('STAND', P, H - 25);
+  g.font = `600 24px ${FONT}`; g.letterSpacing = '0px';
+  g.fillText(n.stand, P + 62, H - 24);
+  g.font = `14px ${FONT}`; g.textAlign = 'right';
+  g.fillText(PARTNER, W - P, H - 25);
+  g.textAlign = 'start';
   el.tex.needsUpdate = true;
 }
 
@@ -138,7 +139,7 @@ function drawRing(el) {
 }
 
 // ─── The wall ───────────────────────────────────────────────────────────────
-// onOpen(n, p): cards appear (n: the nearest material) · onPick(n): a card chosen · onFilter(cat, p): a filter tapped
+// onOpen(n, p): cards appear (n: the nearest material) · onPick(n): a card tapped · onFilter(cat, p): a filter tapped
 export function createTouchWall({ onOpen, onPick, onFilter }) {
   const group = new THREE.Group();
   const wallNodes = nodes.filter(n => n.surf === SURF.endNear);

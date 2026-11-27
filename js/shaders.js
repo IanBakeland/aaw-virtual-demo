@@ -43,16 +43,12 @@ uniform vec3 uEnd;                 // interactive screen: z, half-width, height
 uniform vec4 uScreen;              // corridor screens: |z| of the outer and inner TV's centres (the same either side of the middle), half-width
 uniform vec2 uScreenY;             // their bottom, top
 uniform vec4 uArch;                // portal: z, half its inside width, its height, half its depth
-uniform vec4 uArchBuild;           // portal building itself: amount 0..1, category, block length, rows across the depth
 float wallOf(vec3 home){
   if (abs(home.z) > (uBox.z + uEnd.x) * 0.5) return home.z < 0.0 ? 2.0 : 3.0;
   return home.x < 0.0 ? 0.0 : 1.0;
 }
 vec3 wallNormal(float w){ return w == 0.0 ? uN1 : w == 1.0 ? uN2 : vec3(0.0, 0.0, -1.0); }
-// The portal's LED surface: up the left wall, (past the foil ceiling) down the right one. s = distance
-// along that profile from the left foot; its normal points into the passage.
-float archS(vec3 p){ return p.x < 0.0 ? p.y : 2.0 * uArch.z - p.y; }
-vec3 archPoint(float s, float z){ return s < uArch.z ? vec3(-uArch.y, s, z) : vec3(uArch.y, 2.0 * uArch.z - s, z); }
+// The portal's LED walls: their normal points into the passage
 vec3 archNormal(vec3 p){ return vec3(p.x < 0.0 ? 1.0 : -1.0, 0.0, 0.0); }
 vec3 surfNormal(vec3 p, float w){ return w == 2.0 ? archNormal(p) : wallNormal(w); }
 vec3 onWall(vec3 p, float w){
@@ -79,16 +75,6 @@ uniform vec4 uClear;          // the touch wall making room (touchwall.js): xy =
 uniform vec2 uClearR;         // its half-width, half-height
 ${NOISE}
 ${WALLS}
-// The portal built: the home snapped into blocks along its walls, row after row across its depth, every
-// other row half a block on (a bond), with joints between the blocks
-vec3 archBlock(vec3 q){
-  float L = uArchBuild.z, D = uArch.w * 2.0, rh = D / uArchBuild.w;
-  float zz = clamp(uArch.x + uArch.w - q.z, 0.0, D - 1e-3), r = floor(zz / rh), sh = mod(r, 2.0) * 0.5 * L;
-  float s = archS(q) + sh;
-  s = (floor(s / L) + 0.5 + (fract(s / L) - 0.5) * 0.8) * L - sh;
-  zz = (r + 0.5 + (fract(zz / rh) - 0.5) * 0.75) * rh;
-  return archPoint(s, uArch.x + uArch.w - zz);
-}
 void main(){
   vec2 uv = gl_FragCoord.xy / resolution.xy;
   vec4 P = texture2D(texturePosition, uv), V = texture2D(textureVelocity, uv), H = texture2D(tHome, uv);
@@ -99,12 +85,6 @@ void main(){
   // where this particle belongs: its place in the cloud
   vec3 home = H.xyz;
   float fold = uFold, flow = uFlow, homeK = uHomeK;
-  // the portal building itself: the cloud settles into blocks of the material, stiffer and calmer
-  if (w == 2.0 && uArchBuild.x > 0.0) {
-    float b = uArchBuild.x;
-    home = mix(home, archBlock(H.xyz), b);
-    homeK *= 1.0 + 1.5 * b; fold *= 1.0 - 0.85 * b; flow *= 1.0 - 0.6 * b;
-  }
   // the touch wall makes room: around its cards and filters (or its call to touch it) the cloud parts into
   // a calm opening, the particles from inside settling softly along its rim
   if (w == 3.0 && uClear.z > 0.0) {
@@ -185,7 +165,6 @@ void main(){
   float bl = smoothstep(0.0, 1.0, clamp(dot(P.xyz - A, AB) / max(dot(AB, AB), 1e-4), 0.0, 1.0));
   vec3 base = mix(uCatColor[int(S.b + 0.5)], uCatColor[int(Q.b + 0.5)], bl);
   float w = wallOf(H.xyz);
-  if (w == 2.0) base = mix(base, uCatColor[int(uArchBuild.y + 0.5)], smoothstep(0.15, 0.8, uArchBuild.x));   // the portal's material
   // fake volumetric light: particles flowing toward the light are lighter, others sink toward the background
   vec3 dir = V.xyz / (length(V.xyz) + 1e-4);
   float t = clamp(0.35 + 0.6 * rnd + 0.35 * dot(dir, normalize(vec3(-0.4, 0.7, 0.55))), 0.0, 1.0);
@@ -194,7 +173,7 @@ void main(){
   float rush = smoothstep(2.0, 5.5, length(V.xyz));          // blown along by someone passing: brighter, larger
   col = mix(col, uLight, rush * 0.45);
   col = mix(col, base * 1.25, mem * 0.5);                    // remembered materials glow
-  col = mix(col, uLight, glow * 0.4);                        // touched, or glowing in its twin (the portal)
+  col = mix(col, uLight, glow * 0.4);                        // touched, or chosen on the touch wall
   vec4 mv = modelViewMatrix * vec4(P.xyz, 1.0);
   gl_Position = projectionMatrix * mv;
   gl_PointSize = min(uSize * uPR * (0.45 + rnd) * (1.0 + mem * 0.7 + glow * 0.5 + rush * 0.4) * (uRefDist / -mv.z),
