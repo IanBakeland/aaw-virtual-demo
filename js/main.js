@@ -587,8 +587,9 @@ function frame() {
   if (xr.on) xr.update(dt); else if (walking()) updateWalk(dt);
   // the walking visitor carries the particles along (body at chest height); standing still, not at all
   vu.uWalker.value.set(player.pos.x, 1.3 * CFG.unitsPerMetre, player.pos.z, vu.uWalker.value.w);
-  vu.uWalkerVel.value.copy(player.vel);
-  vu.uWindK.value.fromArray(CFG.windK).multiplyScalar(walking() ? clamp(player.vel.length() / (0.5 * CFG.unitsPerMetre), 0, 1) : 0);
+  const wsp = Math.hypot(player.vel.x, player.vel.z), wk = CFG.unitsPerMetre;   // along the floor (not a jump or a nod)
+  vu.uWalkerVel.value.copy(player.vel).setY(0).setLength(CFG.windShift * wk);
+  vu.uWindK.value.fromArray(CFG.windK).multiplyScalar(walking() ? THREE.MathUtils.smoothstep(wsp, CFG.windFrom * wk, 3 * CFG.windFrom * wk) : 0);
   updateLight(dt);
   updateView(dt);
   updateHands(dt);
