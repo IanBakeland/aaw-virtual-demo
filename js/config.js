@@ -69,7 +69,9 @@ export const CFG = {
   xrScale: 1, teleportReach: 8,
   xrWalkSpeed: 2, xrTurn: 90,   // VR controllers: left stick walks (m/s), right stick turns smoothly (degrees per second, full push)
   xrHand: '#f1d3bf', xrHandGlow: 0.18,   // your hand in VR: skin colour, how much it lights itself in the dark corridor
-  wind: 1.1, windReach: 3,      // walking past moves the particles like a breeze: strength, reach (metres)
+  // walking past carries the particles along with you (how fast they take on your velocity, per surface:
+  // Wall 1, the corridor screens on Wall 2, portal, interactive screen) within windReach metres
+  windK: [4, 4, 0, 1], windReach: 3,
   // the room's surfaces and light (surfaces.js, room.js)
   wallTile: 2.4, floorTile: 3.1,   // metres per texture tile (detail); the colour variation repeats ~4× wider
   beamEvery: 6,         // metres between the beams under the corridor ceiling
