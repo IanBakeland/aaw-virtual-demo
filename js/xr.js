@@ -176,7 +176,7 @@ export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
       return aims;
     },
     // per hand: where its index fingertip is (world units), null when not tracked (or a controller: it touches
-    // with the trigger, see main.js). The touch wall (touchwall.js) is touched with this, not pointed at.
+    // with the trigger, see main.js). The touch wall (the material wall, wall.js) is touched with this, not pointed at.
     tips() {
       return inputs.map((x, i) => {
         const j = x.hand.joints?.['index-finger-tip'];

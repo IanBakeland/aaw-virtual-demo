@@ -1,9 +1,11 @@
 // Placeholder content until A@W delivers real data.
 // This is the only place material content lives: replace it here.
-// Each item: [name, description, optional image URL]. Without an image a placeholder swatch is drawn.
-export const PARTNER = 'Partner TBC';
-// the stand (booth) where a material is shown: placeholder numbers (category.item) until A@W's floor plan
-export const standOf = (ci, i) => `${ci + 1}.${String(i + 1).padStart(2, '0')}`;
+// Each item: [name, description].
+// The material wall (wall.js, on the interactive screen and the portal): the product photos of the TouchDesigner
+// project AW_materiaalmuur.toe (photos/, in its photos.csv order), each with its group. Only the photos are shown.
+export const PHOTO_GROUPS = ['textiel', 'tapijt', 'steen', 'baksteen', 'houtmetaal'];
+export const PHOTOS = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4]
+  .map((group, i) => ({ file: `photos/${String(i + 1).padStart(2, '0')}_${PHOTO_GROUPS[group]}.jpg`, group }));
 // Les Couleurs Le Corbusier as offered by JUNG (hex values estimated from photos; replace with official values)
 export const LC = {
   noirIvoire:          '#23232b', // 4320E noir d'ivoire
