@@ -63,16 +63,11 @@ vec3 onWall(vec3 p, float w){
 export const velShader = /* glsl */`
 uniform float uDt;
 uniform sampler2D tHome;
-uniform vec4 uHand[2];       // xyz = position, w = 0 none · 1 there (stirs; only on the touch wall)
 uniform vec4 uWalker;        // the walking visitor: xyz = body position, w = reach of their wind
 uniform vec3 uWalkerVel;     // their walking direction × windShift
 uniform vec3 uWind;          // the sweep: its push, its width along the wall, its wake behind the visitor
 uniform vec4 uWindK;         // how strongly they carry the cloud along, per surface (0 when standing or not walking)
-uniform vec3 uHandVel[2];
 uniform float uFold, uFoldScale, uFoldSpeed, uNoiseScale, uNoiseSpeed, uFlow, uHomeK, uDrag, uMaxSpeed;
-uniform float uRadius, uStir;
-uniform vec4 uClear;          // the touch wall making room (touchwall.js): xy = centre, z = amount
-uniform vec2 uClearR;         // its half-width, half-height
 ${NOISE}
 ${WALLS}
 void main(){
@@ -80,18 +75,10 @@ void main(){
   vec4 P = texture2D(texturePosition, uv), V = texture2D(textureVelocity, uv), H = texture2D(tHome, uv);
   float w = wallOf(H.xyz);
   vec3 p = P.xyz, v = V.xyz;
-  float seed = P.w;
 
   // where this particle belongs: its place in the cloud
   vec3 home = H.xyz;
   float fold = uFold, flow = uFlow, homeK = uHomeK;
-  // the touch wall makes room: around its cards and filters (or its call to touch it) the cloud parts into
-  // a calm opening, the particles from inside settling softly along its rim
-  if (w == 3.0 && uClear.z > 0.0) {
-    vec2 q = (home.xy - uClear.xy) / uClearR;
-    float L = length(q);
-    if (L < 1.0) home.xy = uClear.xy + q / max(L, 1e-3) * mix(L, 1.0 + 0.2 * fract(seed * 7.13), uClear.z) * uClearR;
-  }
 
   // rest shape: home displaced by slow, coherent noise → folding sheets
   vec3 ft = vec3(uTime * uFoldSpeed, 0.0, uTime * uFoldSpeed * 0.7);
@@ -112,12 +99,6 @@ void main(){
   vec3 f = curl(p * uNoiseScale + vec3(0.0, 0.0, uTime * uNoiseSpeed)) * flow * (1.0 + carry);
   f += (rest - p) * homeK;
   f += wd * carry * uWind.x;
-
-  // hands on the touch wall stir the fluid
-  for (int i = 0; i < 2; i++) {
-    if (uHand[i].w < 0.5) continue;
-    f += uHandVel[i] * (1.0 - smoothstep(0.0, uRadius, length(uHand[i].xyz - p))) * uStir;
-  }
 
   v += f * uDt;
   v *= exp(-uDrag * uDt);
@@ -203,4 +184,341 @@ void main(){
   if (d > 0.5) discard;
   gl_FragColor = vec4(vColor, smoothstep(0.5, 0.15, d) * vAlpha);
   #include <colorspace_fragment>
+}`;
+
+// ─── The material wall (wall.js): the TouchDesigner particle system ─────────
+// GLSL port of the WebGPU port (ThreeToTouchDesigner/src/shaders/*.wgsl) of the GLSL in AW_materiaalmuur.toe:
+// glsl_field + glsl_sim (one pass, three outputs), glsl_sphere (the sprite), glsl_grade (on the screen).
+// Same names, constants, salts and order. The forms come from the CPU (wall.js: makeForm), they're the same
+// for every particle. Wall metres, centred on 0, y up, z toward the camera.
+//   uWall = (width, height, restart 0/1, -) · uBlob = (forms, share in forms, radius min, max)
+//   uShape = (seed, warp, edge dust, web brightness) · uFlow = (time, drift, shimmer, image cycle)
+//   uTurb = (turbulence, depth, free share, -) · uVol = (-, depth fade, camera distance, shading)
+//   uSim = (dt, response, damping, orbit) · uMisc = (point size px, photos, size of the state textures, -)
+//   uTouch[k] = (x, y, strength, radius) · uForm[4k..4k+3] = (c, z, r), (cos, sin, stretch), (pid, pidB, blend, -), (tilt, -, -)
+export const WALL_TOUCHES = 4;
+export const wallSim = /* glsl */`
+precision highp float;
+precision highp int;
+uniform sampler2D tP, tV, tC;
+uniform highp sampler2DArray tPhotos;
+uniform vec4 uWall, uBlob, uShape, uFlow, uTurb, uVol, uSim, uMisc;
+uniform vec4 uTouch[${WALL_TOUCHES}];
+uniform vec4 uForm[32];
+layout(location = 0) out vec4 oP;
+layout(location = 1) out vec4 oV;
+layout(location = 2) out vec4 oC;
+${NOISE}
+const float TAU = 6.28318530718;
+const float SIGMA = 0.42;        // gaussian spread of a form, in units of its radius
+const float PHOTO_SPAN = 0.9;    // the photo covers -0.9..0.9 radius around the centre
+const float COLOR_TIME = 0.7;    // seconds for a colour change to settle (avg)
+float sn(vec3 v){ return 1.1 * snoise(v); }   // NOISE_GAIN: matched to TDSimplexNoise
+
+uint SEED;
+uint hashU(uint x){ x ^= x >> 16u; x *= 0x7feb352du; x ^= x >> 15u; x *= 0x846ca68bu; x ^= x >> 16u; return x; }
+float rnd(uint i, uint salt){ return float(hashU((i * 0x9E3779B9u) ^ hashU(salt + SEED * 0x85EBCA6Bu))) / 4294967295.0; }
+float simRnd(uint i, uint salt){ return float(hashU((i * 0x9E3779B9u) ^ hashU(salt))) / 4294967295.0; }
+vec2 gauss2(uint i, uint salt){
+  float r = sqrt(-2.0 * log(max(rnd(i, salt), 1e-6))), a = rnd(i, salt + 1u) * TAU;
+  return r * vec2(cos(a), sin(a));
+}
+vec2 mirrorUV(vec2 uv){ return 1.0 - abs(1.0 - mod(uv, 2.0)); }
+float sstep(float e0, float e1, float x){ float s = clamp((x - e0) / (e1 - e0), 0.0, 1.0); return s * s * (3.0 - 2.0 * s); }
+// TouchDesigner textures have v = 0 at the bottom, ours at the top
+vec3 photo(vec2 uv, float pid){ return textureLod(tPhotos, vec3(uv.x, 1.0 - uv.y, floor(pid + 0.5)), 0.0).rgb; }
+
+struct Form { vec2 c; float z; float r; mat2 rot; vec2 st; float pid; float pidB; float blendB; vec2 tilt; };
+Form form(int k){
+  vec4 a = uForm[k * 4], b = uForm[k * 4 + 1], c = uForm[k * 4 + 2], d = uForm[k * 4 + 3];
+  return Form(a.xy, a.z, a.w, mat2(b.x, b.y, -b.y, b.x), b.zw, c.x, c.y, c.z, d.xy);
+}
+float formPid(Form f, uint id, uint salt){ return rnd(id, salt) < f.blendB ? f.pidB : f.pid; }
+vec2 toLocal(Form f, vec2 p){ return (transpose(f.rot) * (p - f.c)) / (f.st * f.r); }
+float formW(int k, vec2 p, float d2min, int own){   // how strongly form k holds point p
+  vec2 l = toLocal(form(k), p);
+  return exp(-0.5 * (dot(l, l) / (SIGMA * SIGMA) - d2min)) * (k == own ? 1.5 : 1.0);
+}
+
+vec2 warpField(vec2 p, float t){
+  float s = float(SEED % 1000u) * 0.37 + t * 0.035;
+  vec2 q = p * 0.55;
+  vec2 d = vec2(sn(vec3(q, s)), sn(vec3(q + 17.3, s)));
+  q *= 2.3;
+  d += 0.5 * vec2(sn(vec3(q, s * 1.6 + 5.0)), sn(vec3(q + 9.1, s * 1.6 + 5.0)));
+  return d;
+}
+vec3 turbulence(vec2 p, uint id, float t){
+  float s = t * 0.07;
+  vec3 broad = vec3(sn(vec3(p * 0.8 + 3.1, s)), sn(vec3(p * 0.8 + 11.7, s)), sn(vec3(p * 0.6 + 23.5, s * 0.8)));
+  float ph = rnd(id, 14u) * 100.0;
+  vec3 fine = vec3(sn(vec3(ph, 0.0, t * 0.18)), sn(vec3(ph, 7.0, t * 0.18)), sn(vec3(ph, 13.0, t * 0.15)));
+  return broad + 0.5 * fine;
+}
+// the formation of touch T for the material with photo pid: 2-4 merged lobes a little off the hand, an
+// irregular slowly evolving outline; loose > 0: a looser cloud around it. Returns p (xyz), fringe in w; uv out
+vec4 formationPoint(uint id, uint ku, vec4 T, float pid, float t, float loose, out vec2 tuv){
+  float R = T.w;
+  uint key = uint(pid) * 31u + ku * 977u + 7u;
+  uint nL = 2u + hashU(key + SEED) % 3u;
+  float oa = rnd(key, 60u) * TAU + 0.9 * sin(t * 0.08 + rnd(key, 61u) * TAU);
+  vec2 shapeOff = R * 0.3 * vec2(cos(oa), sin(oa));
+  uint j = min(uint(rnd(id, 70u + ku) * float(nL)), nL - 1u);
+  uint lk = key * 8u + j;
+  float la = rnd(lk, 62u) * TAU + 0.6 * sin(t * 0.07 + rnd(lk, 63u) * TAU);
+  float ld = j == 0u ? 0.0 : R * mix(0.45, 0.85, rnd(lk, 64u)) * (1.0 + 0.15 * sin(t * 0.06 + rnd(lk, 69u) * TAU));
+  vec2 lc = shapeOff + ld * vec2(cos(la), sin(la));
+  float lr = R * mix(0.55, 0.9, rnd(lk, 65u)) * (j == 0u ? 1.15 : 1.0) * (1.0 + 0.14 * sin(t * 0.11 + rnd(lk, 66u) * TAU));
+  vec2 st = vec2(mix(0.8, 1.35, rnd(lk, 67u)), 1.0);
+  float lo = rnd(lk, 68u) * TAU;
+  float a = rnd(id, 72u + ku) * TAU, rr = sqrt(rnd(id, 74u + ku)), fringe = 0.0;
+  if (loose > 0.0) { fringe = 0.6; rr = mix(1.0, 1.9, rnd(id, 75u + ku)); }
+  else if (rnd(id, 76u + ku) < 0.06) { fringe = rnd(id, 77u + ku); rr = 1.0 + fringe * 0.5; }
+  vec2 q = mat2(cos(lo), sin(lo), -sin(lo), cos(lo)) * (vec2(cos(a), sin(a)) * rr * st * lr);
+  vec2 local = lc + q;
+  float ns = float(key % 977u) * 0.13;
+  vec2 nq = local / R * 1.4;
+  local += R * 0.32 * vec2(sn(vec3(nq, ns + t * 0.11)), sn(vec3(nq + 7.7, ns + t * 0.11)));
+  tuv = mirrorUV(0.5 + (local - shapeOff) / (2.0 * R * 1.5));
+  return vec4(T.xy + local, 0.0, fringe);
+}
+float foldHeight(vec2 q, float t){
+  float r1 = 1.0 - abs(sn(vec3(q * 1.5, t * 0.035 + 5.0))), r2 = 1.0 - abs(sn(vec3(q * 3.4 + 3.3, t * 0.05)));
+  return 0.65 * r1 * r1 + 0.35 * r2 * r2;
+}
+vec2 surfShade(vec2 p, float t, float amount){
+  vec2 w = 0.35 * vec2(sn(vec3(p * 0.5, t * 0.025 + 11.0)), sn(vec3(p * 0.5 + 4.1, t * 0.025 + 11.0)));
+  vec2 q = p + w;
+  const float E = 0.018;
+  float h = foldHeight(q, t), hx = foldHeight(q + vec2(E, 0.0), t), hy = foldHeight(q + vec2(0.0, E), t);
+  vec3 n = normalize(vec3(-(hx - h) / E * 1.1, -(hy - h) / E * 1.1, 1.0));
+  float lam = max(dot(n, normalize(vec3(-0.5, 0.6, 0.62))), 0.0);
+  float cavity = mix(0.18, 1.0, smoothstep(0.05, 0.7, h));
+  return vec2(mix(1.0, min((0.12 + 1.25 * lam) * cavity, 1.12), amount), h);
+}
+
+void main(){
+  ivec2 ij = ivec2(gl_FragCoord.xy);
+  uint id = uint(ij.y) * uint(uMisc.z) + uint(ij.x);
+  vec4 prevP = texelFetch(tP, ij, 0), prevV = texelFetch(tV, ij, 0), prevC = texelFetch(tC, ij, 0);
+  SEED = uint(uShape.x * 7919.0);
+
+  // ── glsl_field: where does this particle want to be, in which colour? ──
+  float t = uFlow.x, depth = uTurb.y, uPoint = uMisc.x;
+  int nF = int(uBlob.x);
+  vec2 halfW = uWall.xy * 0.5;
+  vec2 p0; float z0, alpha, core, edge = 0.0;
+  int own = -1;
+  if (rnd(id, 1u) < uBlob.y) {
+    // a point inside one of the forms
+    own = min(int(rnd(id, 2u) * float(nF)), nF - 1);
+    Form f = form(own);
+    vec2 lg = gauss2(id, 3u) * SIGMA;
+    float g = length(lg) / SIGMA;
+    float sw = t * (0.05 + 0.04 * rnd(id, 9u)) / (0.6 + 0.4 * g);   // swirl: inner points a bit faster
+    lg = mat2(cos(sw), sin(sw), -sin(sw), cos(sw)) * lg;
+    p0 = f.c + f.rot * (lg * f.st * f.r);
+    float lens = sqrt(max(1.0 - g * g / 9.0, 0.0));                  // volume: a lens, thickest at the core
+    z0 = f.z + (rnd(id, 15u) * 2.0 - 1.0) * depth * (0.18 * lens + 0.25 * smoothstep(1.0, 2.5, g));
+    z0 += dot(p0 - f.c, f.tilt);
+    core = exp(-0.5 * g * g);
+    alpha = mix(0.22, 1.0, sstep(2.3, 0.7, g));
+    edge = max(g - 1.2, 0.0) * uShape.z;
+  } else {
+    // the faint web over the whole wall, drifting very slowly
+    vec2 u = vec2(rnd(id, 5u), rnd(id, 6u)) + t * 0.004 * vec2(1.0, 0.4);
+    p0 = (fract(u) * 2.0 - 1.0) * halfW;
+    z0 = (rnd(id, 15u) - 0.5) * depth * 1.4;
+    core = 0.0;
+    alpha = uShape.w;
+  }
+  // which form's photo colours this point: mostly the strongest here, softly mixed with the second
+  // (weights recomputed per loop instead of kept in arrays: local arrays are slow on a headset's GPU)
+  float d2min = 1e9, wsum = 0.0;
+  for (int k = 0; k < 8; k++) {
+    if (k >= nF) break;
+    vec2 l = toLocal(form(k), p0);
+    d2min = min(d2min, dot(l, l) / (SIGMA * SIGMA));
+  }
+  for (int k = 0; k < 8; k++) {
+    if (k >= nF) break;
+    wsum += formW(k, p0, d2min, own);
+  }
+  float pick = rnd(id, 7u) * wsum;
+  int chosen = nF - 1;
+  for (int k = 0; k < 8; k++) {
+    if (k >= nF) break;
+    pick -= formW(k, p0, d2min, own);
+    if (pick <= 0.0) { chosen = k; break; }
+  }
+  int alt = chosen; float wAlt = 0.0;
+  for (int k = 0; k < 8; k++) {
+    if (k >= nF) break;
+    float wk = formW(k, p0, d2min, own);
+    if (k != chosen && wk > wAlt) { wAlt = wk; alt = k; }
+  }
+  Form fc = form(chosen);
+  vec3 col = photo(mirrorUV(0.5 + toLocal(fc, p0) / (2.0 * PHOTO_SPAN)), formPid(fc, id, 30u));
+  if (alt != chosen) {
+    Form fa = form(alt);
+    vec3 colA = photo(mirrorUV(0.5 + toLocal(fa, p0) / (2.0 * PHOTO_SPAN)), formPid(fa, id, 31u));
+    col = mix(col, colA, 0.15 * wAlt / (formW(chosen, p0, d2min, own) + wAlt));   // light touch: mixing photos greys them
+  }
+  // organic warp, plus dust that streams outward and swirls at the edges
+  vec2 wv = warpField(p0, t);
+  vec2 pos = p0 + wv * uShape.y * 0.45;
+  if (own >= 0 && edge > 0.0) {
+    Form f = form(own);
+    vec2 outDir = normalize(p0 - f.c + 1e-5);
+    float stream = fract(rnd(id, 8u) + t * 0.03 * (0.5 + rnd(id, 10u)));
+    pos += (outDir * stream + wv * 0.6) * edge * f.r * 0.35;
+    alpha *= 1.0 - 0.6 * stream;
+  }
+  // shimmer
+  float sp = 0.8 + 1.6 * rnd(id, 11u), sph = rnd(id, 12u) * TAU;
+  pos += uFlow.z * 0.006 * vec2(sin(t * sp + sph), cos(t * sp * 1.3 + sph));
+  // 3D turbulence: mostly in depth, so photos stay readable, plus a slow swirl through depth
+  float ti = mix(0.35, 1.65, rnd(id, 13u)) * uTurb.x;
+  vec3 tv = turbulence(p0, id, t) * ti;
+  vec3 pos3 = vec3(pos + tv.xy * 0.05, z0 + tv.z * depth * 0.7);
+  float swz = 0.08 * ti * sin(t * (0.06 + 0.05 * rnd(id, 16u)) + rnd(id, 17u) * TAU);
+  pos3.x += swz * 0.12;
+  pos3.z += swz * depth;
+  float size = uPoint * mix(0.75, 1.15, core);
+  vec2 shadeP = pos;
+  float formE = 0.0;
+
+  // touch: around every hand the material of the strongest form there assembles itself
+  for (int k = 0; k < ${WALL_TOUCHES}; k++) {
+    vec4 T = uTouch[k];
+    float s = T.z;
+    if (s <= 0.001) continue;
+    float R = T.w;
+    uint ku = uint(k);
+    float se = s * s * (3.0 - 2.0 * s);
+    int fk = 0; float best = 1e9;
+    for (int j = 0; j < 8; j++) {
+      if (j >= nF) break;
+      vec2 l = toLocal(form(j), T.xy);
+      if (dot(l, l) < best) { best = dot(l, l); fk = j; }
+    }
+    float tpid = formPid(form(fk), id, 32u + ku);
+    vec2 dvec = pos3.xy - T.xy;
+    float dl = length(dvec);
+    float join = 0.02 + 0.75 * exp(-(dl * dl) / (2.2 * R * 2.2 * R));   // nearby particles join, no boundary
+    if (rnd(id, 50u + ku) < join) {
+      float delay = rnd(id, 40u + ku) * 0.5;
+      float e = smoothstep(delay, delay + 0.5, se);
+      float freeChance = clamp(uTurb.z + 0.15 * sin(t * 0.13 + rnd(id, 45u + ku) * TAU), 0.0, 1.0);
+      vec4 fp; vec2 tuv; vec3 tp; float targetAlpha, targetSize;
+      if (rnd(id, 46u + ku) < freeChance) {
+        // a free particle, drifting loosely in a cloud around the shape
+        fp = formationPoint(id, ku, T, tpid, t, 1.0, tuv);
+        vec2 fl = vec2(sn(vec3(fp.xy * 1.3, t * 0.06 + 2.0)), sn(vec3(fp.xy * 1.3 + 5.0, t * 0.06 + 2.0)));
+        tp = fp.xyz + vec3(fl * 0.12 * R, 0.0) + tv * vec3(0.04, 0.04, depth * 0.35);
+        targetAlpha = 0.6;
+        targetSize = uPoint * 0.8;
+      } else {
+        // the product: a flat, dense organic shape, so the photo reads clearly
+        fp = formationPoint(id, ku, T, tpid, t, 0.0, tuv);
+        tp = fp.xyz;
+        targetAlpha = mix(1.0, 0.35, fp.w);
+        targetSize = uPoint * mix(0.85, 0.7, fp.w);
+        formE = max(formE, e * (1.0 - fp.w));
+      }
+      pos3 = mix(pos3, tp, e);
+      shadeP = mix(shadeP, tp.xy, e);
+      col = mix(col, photo(tuv, tpid), e * (1.0 - 0.6 * fp.w));
+      alpha = mix(alpha, targetAlpha, e);
+      size = mix(size, targetSize, e);
+    } else {
+      // the rest of the web makes a little room and dims behind the formation
+      float fall = exp(-(dl * dl) / (1.6 * R * 1.6 * R)) * se;
+      pos3.xy += normalize(dvec + 1e-5) * fall * R * 0.06;
+      alpha *= 1.0 - 0.45 * fall;
+    }
+  }
+  if (id < uint(${WALL_TOUCHES})) alpha = 0.0;   // TouchDesigner's invisible probes
+
+  pos3.xy = clamp(pos3.xy, -halfW * 1.05, halfW * 1.05);
+  vec2 shade = surfShade(shadeP, t, uVol.w * (1.0 - 0.45 * formE));   // light and shadow on the folds
+  col *= shade.x;
+  pos3.z += (shade.y - 0.45) * depth * 0.25;
+  col *= mix(1.0, 1.18, formE);
+  float camD = max(uVol.z, 1.0);
+  pos3.xy *= (camD - pos3.z) / camD;     // keep each particle on its spot in the image while it moves in depth
+  size *= clamp(1.0 + pos3.z * 0.35, 0.7, 1.3);
+  alpha *= clamp(1.0 + min(pos3.z, 0.0) * uVol.y, 0.25, 1.0);
+  vec4 targetCol = vec4(col, alpha);
+
+  // ── glsl_sim: a slow, soft, damped spring toward the target ──
+  if (uWall.z > 0.5) { oP = vec4(pos3, size); oV = vec4(0.0); oC = targetCol; return; }
+  vec3 p = prevP.xyz, v = prevV.xyz;
+  float dt = clamp(uSim.x, 0.0, 1.0 / 30.0);
+  float w = mix(0.8, 2.0, simRnd(id, 1u)) * uSim.y;
+  vec3 acc = (pos3 - p) * (w * w) - v * (2.0 * uSim.z * w);
+  if (uSim.w > 0.0) for (int k = 0; k < ${WALL_TOUCHES}; k++) {   // faint orbit around each hand
+    vec4 T = uTouch[k];
+    if (T.z <= 0.001) continue;
+    vec2 d = p.xy - T.xy;
+    float dist = max(length(d), 0.03), s = T.z * T.z * (3.0 - 2.0 * T.z);
+    float fall = exp(-(dist * dist) / (1.8 * T.w * 1.8 * T.w)) * s;
+    acc.xy += vec2(-d.y, d.x) / dist * fall * uSim.w * 0.04 * (0.5 + simRnd(id, 2u)) * (k % 2 == 0 ? 1.0 : -1.0);
+  }
+  v += acc * dt;
+  p += v * dt;
+  if (length(pos3 - p) > 2.5) { p = pos3; v = vec3(0.0); }   // after a big jump: snap, don't fly across
+  // colours ease toward their target: small changes almost at once, big jumps (a new photo, a hand) slowly
+  float ct = mix(0.06, COLOR_TIME * mix(0.7, 1.3, simRnd(id, 3u)), smoothstep(0.06, 0.35, length(targetCol - prevC)));
+  float kc = 1.0 - exp(-dt / ct);
+  oP = vec4(p, mix(prevP.w, size, kc));
+  oV = vec4(v, 0.0);
+  oC = mix(prevC, targetCol, kc);
+}`;
+
+// each particle: a tiny lit sphere (glsl_sphere × pointsprite_points), a fixed size in pixels
+export const wallPointsVertex = /* glsl */`
+uniform sampler2D tP, tC;
+uniform float uN, uPx;
+varying vec4 vC;
+void main(){
+  ivec2 ij = ivec2(gl_VertexID % int(uN), gl_VertexID / int(uN));
+  vec4 P = texelFetch(tP, ij, 0);
+  vC = texelFetch(tC, ij, 0);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(P.xyz, 1.0);
+  gl_PointSize = P.w * uPx;
+}`;
+export const wallPointsFragment = /* glsl */`
+varying vec4 vC;
+void main(){
+  vec2 p = vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y) * 2.0 - 1.0;
+  float r = length(p);
+  vec3 n = vec3(p, sqrt(max(1.0 - r * r, 0.0)));
+  vec3 L = normalize(vec3(-0.45, 0.55, 0.70));   // light from the top-left front
+  float c = 0.5 + 0.75 * max(dot(n, L), 0.0) + pow(max(dot(reflect(-L, n), vec3(0.0, 0.0, 1.0)), 0.0), 24.0) * 0.25;
+  gl_FragColor = vec4(vec3(c) * vC.rgb, (1.0 - smoothstep(0.86, 1.0, r)) * vC.a);
+}`;
+
+// the screen showing it, with the colour grade (glsl_grade): raw values, as TouchDesigner sends them out
+export const wallScreenVertex = /* glsl */`
+uniform vec4 uRect;   // the part of the image on this screen: u0, v0, du, dv
+varying vec2 vUv;
+void main(){
+  vUv = uRect.xy + uv * uRect.zw;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+export const wallScreenFragment = /* glsl */`
+uniform sampler2D tWall;
+uniform vec4 uGrade;   // vibrance, contrast, warmth, exposure
+uniform float uDim;
+varying vec2 vUv;
+void main(){
+  vec3 c = texture2D(tWall, vUv).rgb * (1.0 + uGrade.w);
+  float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  float sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+  c = mix(vec3(lum), c, 1.0 + uGrade.x * (1.0 - smoothstep(0.0, 0.6, sat)) + 0.25 * uGrade.x);
+  c *= vec3(1.0 + uGrade.z, 1.0, 1.0 - uGrade.z);
+  c = clamp(c, 0.0, 1.0);
+  c = mix(c, c * c * (3.0 - 2.0 * c), uGrade.y);
+  gl_FragColor = vec4(c * uDim, 1.0);
 }`;

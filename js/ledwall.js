@@ -6,49 +6,28 @@ import { ROOM } from './room.js';
 
 // ─── LED-wall test (ledwall.html) ───────────────────────────────────────────
 // Our own particle system on simulated LED walls, to judge a pitch from far and up close. Every frame the
-// demo's particles are filmed straight on, off the portal's two walls and off the interactive screen (into
-// render targets, nothing else in view), and those images go onto LED walls in a scene of their own: each LED
-// shows the image at its centre, a round dot, black between. The playable demo is untouched; this page only
-// borrows its renderer and scene.
-const k = CFG.unitsPerMetre, { renderer, scene } = window.dataWeb;
-const points = scene.children.find(o => o.isPoints && o.renderOrder === 2), U = points.material.uniforms;
-// the demo's own camera, out of the way: its plan view (no solids, cheapest)
+// demo's material wall (wall.js) is taken off its two images, the portal's (both halves) and the interactive
+// screen's, graded as on its screens (into render targets), and those go onto LED walls in a scene of their own:
+// each LED shows the image at its centre, a round dot, black between. The playable demo is untouched; this page
+// only borrows its renderer and its walls.
+const k = CFG.unitsPerMetre, { renderer, touchWall, portalWall } = window.dataWeb;
+// the demo's own camera, out of the way: its plan view (no solids, cheapest; both walls move every frame there)
 for (let i = 0; i < 12 && document.getElementById('viewLabel').textContent !== 'Plan'; i++)
   dispatchEvent(new KeyboardEvent('keydown', { key: 'v' }));
 
-// ─── Filming the particles: a camera straight in front of each surface ──
-const film = (w, h, centre, normal, fov, aspect, ppm) => {
-  const cam = new THREE.PerspectiveCamera(fov, aspect, 0.1, 200), d = h / 2 / Math.tan(THREE.MathUtils.degToRad(fov / 2));
-  cam.position.copy(centre).addScaledVector(normal, d);
-  cam.lookAt(centre);
-  const rt = new THREE.WebGLRenderTarget(Math.round(w / k * ppm), Math.round(h / k * ppm));
-  return { cam, rt, d };
-};
-const { R, h: ph, D, z: az } = ROOM.arch;
+// ─── The images: each wall's part as its screen shows it (graded), at the LED wall's own resolution ──
+const flat = new THREE.Camera();
+const shot = (wall, u0, du, w, h, ppm) => ({ rt: new THREE.WebGLRenderTarget(Math.round(w / k * ppm), Math.round(h / k * ppm)),
+  scene: new THREE.Scene().add(wall.screen(u0, du, 2, 2)) });
+const { R, h: ph, D } = ROOM.arch;
 const shots = {
-  wall: film(ROOM.endW, ROOM.endH, new THREE.Vector3(0, ROOM.endH / 2, ROOM.zEnd), new THREE.Vector3(0, 0, -1), 30, ROOM.endW / ROOM.endH, 300),
-  portalL: film(D, ph, new THREE.Vector3(-R, ph / 2, az), new THREE.Vector3(1, 0, 0), 50, D / ph, 340),
-  portalR: film(D, ph, new THREE.Vector3(R, ph / 2, az), new THREE.Vector3(-1, 0, 0), 50, D / ph, 340),
+  wall: shot(touchWall, 0, 1, ROOM.endW, ROOM.endH, 300),
+  portalL: shot(portalWall, 0, 0.5, D, ph, 340),
+  portalR: shot(portalWall, 0.5, 0.5, D, ph, 340),
 };
-const saved = { fog: new THREE.Vector2(), alpha: new THREE.Vector4(), clear: new THREE.Color() }, shown = new Map();
 function filmAll() {
-  const canvasH = renderer.domElement.height, pr = U.uPR.value, ref = U.uRefDist.value;
-  saved.fog.copy(U.uFog.value); saved.alpha.copy(U.uWallAlpha.value);
-  for (const o of scene.children) { shown.set(o, o.visible); o.visible = o === points; }   // only the particles
-  const bg = scene.background; scene.background = null;
-  renderer.getClearColor(saved.clear); const clearA = renderer.getClearAlpha();
-  renderer.setClearColor(0x000000, 1);
-  U.uWallAlpha.value.set(1, 1, 1, 1);
-  for (const s of Object.values(shots)) {
-    // as in the demo's straight-on views: sizes as seen from this distance, the image's pixels like a screen's
-    U.uRefDist.value = s.d; U.uFog.value.set(s.d + 4 * k, s.d + 60 * k); U.uPR.value = pr * s.rt.height / canvasH;
-    renderer.setRenderTarget(s.rt); renderer.clear(); renderer.render(scene, s.cam);
-  }
+  for (const s of Object.values(shots)) { renderer.setRenderTarget(s.rt); renderer.render(s.scene, flat); }
   renderer.setRenderTarget(null);
-  for (const [o, v] of shown) o.visible = v;
-  scene.background = bg;
-  U.uRefDist.value = ref; U.uPR.value = pr; U.uFog.value.copy(saved.fog); U.uWallAlpha.value.copy(saved.alpha);
-  renderer.setClearColor(saved.clear, clearA);
 }
 
 // ─── The LED walls ──
@@ -58,11 +37,12 @@ const ledMaterial = map => new THREE.ShaderMaterial({
   fragmentShader: /* glsl */`
     uniform sampler2D map; uniform vec2 res; uniform float led, split;
     varying vec2 vUv;
+    vec3 tex(vec2 uv){ return pow(texture2D(map, uv).rgb, vec3(2.2)); }   // the wall's raw (display) values, made linear
     void main(){
-      vec3 soft = texture2D(map, vUv).rgb, col = soft;
+      vec3 soft = tex(vUv), col = soft;
       if (led > 0.5 && !(split > 0.5 && vUv.x < 0.5)) {
         vec2 g = vUv * res, f = fract(g) - 0.5;
-        vec3 c = texture2D(map, (floor(g) + 0.5) / res).rgb * 2.2;   // the LED: the image at its centre, bright
+        vec3 c = tex((floor(g) + 0.5) / res) * 2.2;   // the LED: the image at its centre, bright
         float px = max(fwidth(g.x), fwidth(g.y)), r = 0.32;          // LEDs per screen pixel; dot radius (of a cell)
         float dotM = 1.0 - smoothstep(r - px * 0.75, r + px * 0.75, length(f));
         vec3 off = vec3(0.006), black = vec3(0.0015);                 // an unlit LED, the panel between them

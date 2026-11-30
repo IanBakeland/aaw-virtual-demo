@@ -4,7 +4,7 @@ const params = new URLSearchParams(location.search);
 const VR = params.has('vr') || /OculusBrowser/.test(navigator.userAgent);
 export const CFG = {
   vr: VR,
-  size: +params.get('n') || (VR ? 160 : 448),   // particles = size² ≈ 200k (?n=640 ≈ 410k, ?n=256 for slower machines; VR ≈ 26k)
+  size: +params.get('n') || (VR ? 132 : 368),   // particles on the corridor screens = size² ≈ 135k (?n=256 for slower machines; VR ≈ 17k)
   seed: 7,
   // room: the black corridor (see room.js), in metres
   gap: 4,               // distance between the walls
@@ -94,16 +94,25 @@ export const CFG = {
   maxSpeed: 7,
   filamentShare: 0.4,   // share of particles on the bridges between neighbouring categories
   // hands (only on the touch wall)
-  handRadius: 1.3,      // world units: particles this close are stirred
-  stir: 2.0,            // hand motion pushes the fluid
+  handRadius: 1.3,      // world units: the ring drawn around a hand (I)
   handSmooth: 0.45,
-  // the interactive screen is a touch wall: it senses who stands in front of it and reacts only to a real touch (metres, seconds)
-  senseDist: 3,         // someone this close in front of it is sensed: the call to touch it appears in front of them
+  // the interactive screen is a touch wall: it reacts only to a real touch (metres)
   touchReach: 3,        // walking: your hand reaches the wall from this far (eye to the spot touched); further away it's only seen
+  // the material wall (wall.js): the particle system of the TouchDesigner project AW_materiaalmuur.toe on the
+  // interactive screen (touched) and the portal's LED walls (only the particles). Its own units: metres.
+  // td: the custom parameters of particle_field and touch_input there, same names, same defaults
+  wallSize: +params.get('wn') || (VR ? 128 : 400),   // particles per wall = wallSize² (TouchDesigner: 400 000; VR ≈ 16k)
+  wallRes: VR ? 768 : 1280,      // width of its image (px; TouchDesigner renders 1280)
+  wallPointGain: VR ? 1.8 : 1,   // VR: 24× fewer particles, so each a little larger
+  wallStep: VR ? 1 / 50 : 0,     // walking, the wall you're near moves at most every so many s (VR: every other frame)
+  portalSeed: 11,                // the portal shows other forms than the touch wall
+  td: { seed: 4, blobs: 5, blobFraction: 0.93, blobSizeMin: 0.95, blobSizeMax: 1.4, warp: 0.7, edgeDust: 0.8, webAlpha: 0.06,
+    pointSize: 2.4, flowSpeed: 1, drift: 0.45, shimmer: 0.3, turbulence: 0.8, depth: 1.2, depthFog: 0.25, shading: 0.7,
+    cameraSway: 1.5, imageCycle: 20, response: 1, damping: 1, orbit: 0, freeFraction: 0.4,
+    vibrance: 0.6, contrast: 0.25, warmth: 0.04, exposure: 0.1, fov: 40,
+    radius: 0.45, attack: 1.2, release: 2.5, followLag: 0.25, matchDist: 0.8 },   // touch_input
   touchNear: 0.3, touchDepth: 0.04,   // VR: a fingertip this close to the wall stirs it, this close (or through it) touches
   pokeReach: 0.55,      // VR hand tracking: pointing at the touch wall (within touchReach) and reaching your fingertip this far out from your head touches it
-  touchLinger: 6, touchFade: 1.6,     // nobody sensed any more: the cards and filters stay this long, then fade out over this
-  touchCards: 4,        // material cards shown around the hand
   // collective memory
   memoryRate: 0.05,
   // sound

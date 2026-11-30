@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GPUComputationRenderer } from 'three/addons/misc/GPUComputationRenderer.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { CFG, THEMES } from './config.js';
-import { CATEGORIES, standOf } from './materials.js';
+import { CATEGORIES } from './materials.js';
 import { rand, gauss, clamp, setMsg } from './utils.js';
 import { nodes, hands, player } from './state.js';
 import { camera, ROOM, SURF, VIEWS, view, orbit, surfacePoint, pick, fitCamera, updateCamera, roomEdges, roomSolids,
@@ -10,12 +10,11 @@ import { camera, ROOM, SURF, VIEWS, view, orbit, surfacePoint, pick, fitCamera, 
 import { initWalk, updateWalk, startWalk, requestLock, releaseLock } from './walk.js';
 import { createHand } from './hand.js';
 import { velShader, posShader, pointsVertex, pointsFragment } from './shaders.js';
-import { swatchCache } from './swatch.js';
 import { sound, toggleSound, updateSound, chime, setCalmSound } from './sound.js';
 import { createLeds } from './leds.js';
 import { createHalls } from './halls.js';
 import { createXR } from './xr.js';
-import { createTouchWall } from './touchwall.js';
+import { createWall } from './wall.js';
 
 // ─── Renderer + camera ──────────────────────────────────────────────────────
 const canvas = document.getElementById('gl');
@@ -49,16 +48,16 @@ scene.background = hall;
 const hand = createHand();
 const walking = () => !!VIEWS[view.i].walk;
 
-// ─── The web: materials as clouds on the screens, links as filaments ────────
-// Every corridor screen carries all 7 categories, in its own shuffled order; the interactive screen
-// carries one full set. Each material spot keeps its surface coordinates (a along, b up) as well as its
-// position, so the portal's two walls work the same way as the flat screens.
+// ─── The web: materials as clouds on the corridor screens, links as filaments ─
+// Every corridor screen carries all 7 categories, in its own shuffled order. Each material spot keeps its
+// surface coordinates (a along, b up) as well as its position. (The interactive screen and the portal show
+// the material wall instead: wall.js, below.)
 CATEGORIES.forEach(c => { c.col = new THREE.Color(); });   // set per theme in applyTheme
 function addCluster(surf, ci, cu, b0, h) {   // all materials of category ci around spot cu on a screen from b0, h high
   const cv = b0 + h * (0.5 + (rand() - 0.5) * 0.3), sc = Math.min(1, 2 * h / ROOM.H);   // smaller clouds on a small screen (a TV)
-  CATEGORIES[ci].items.forEach(([name, desc, image], i) => {
+  CATEGORIES[ci].items.forEach(([name, desc]) => {
     const a = cu + gauss() * 0.45 * sc, b = cv + gauss() * 0.55 * h / ROOM.H;
-    nodes.push({ name, desc, image, stand: standOf(ci, i), cat: ci, surf, a, b, pos: surfacePoint(surf, a, b), mem: 0, heat: 0, opens: 0,
+    nodes.push({ name, desc, cat: ci, surf, a, b, pos: surfacePoint(surf, a, b), mem: 0, heat: 0, opens: 0,
       sigma: (0.35 + rand() * 0.35) * sc });
   });
 }
@@ -66,13 +65,6 @@ const nCat = CATEGORIES.length;
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rand() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 for (const st of ROOM.stations)
   shuffle([...CATEGORIES.keys()]).forEach((ci, i) => addCluster(SURF.wall2, ci, st.a0 + (st.a1 - st.a0) * (i + 0.5) / nCat, st.b0, st.b1 - st.b0));
-for (let ci = 0; ci < nCat; ci++) addCluster(SURF.endNear, ci, ROOM.endW * (ci + 0.5) / nCat, 0, ROOM.endH);
-// The portal carries the materials of the interactive screen too, spread along its walls (only shown there:
-// nothing on the touch wall changes the portal).
-for (const n of nodes.filter(n => n.surf === SURF.endNear)) {
-  const a = n.a / ROOM.endW * ROOM.arch.L, b = n.b / ROOM.endH * ROOM.arch.D;
-  nodes.push({ ...n, surf: SURF.arch, a, b, pos: surfacePoint(SURF.arch, a, b) });
-}
 // Materials blend into each other: every material leans toward its nearest neighbour of another
 // category on the same wall. A wide filament bridges the two, and particles take on the colour of
 // whichever side they drift to (see pointsVertex).
@@ -107,17 +99,6 @@ for (let i = 0; i < COUNT; i++) {
   pos0.image.data.set([off.x, off.y, off.z, rand()], i * 4);   // w = per-particle seed
 }
 const homeTex = Object.assign(new THREE.DataTexture(homeData, SIZE, SIZE, THREE.RGBAFormat, THREE.FloatType), { needsUpdate: true });
-// the interactive screen as a touch wall (touchwall.js): cards and filters around a real touch
-const touch = createTouchWall({
-  onOpen: (n, p) => chime(n.cat, p, 0.6),
-  onFilter: (cat, p) => chime(cat, p, 0.4),
-  onPick: n => {   // a card chosen: remembered (the collective memory), its sound
-    n.opens++;
-    n.mem = Math.min(1, n.mem + 0.15);
-    chime(n.cat, n.pos);
-  },
-});
-scene.add(touch.group);
 const wallUniforms = {   // shared by the simulation and the renderer
   uTime: { value: 0 },
   uO1: { value: SURF.wall1.o }, uN1: { value: SURF.wall1.n }, uO2: { value: SURF.wall2.o }, uN2: { value: SURF.wall2.n },
@@ -135,14 +116,10 @@ gpu.setVariableDependencies(posVar, [posVar, velVar]);
 const vu = velVar.material.uniforms;
 Object.assign(vu, wallUniforms, {
   uDt: { value: 0.016 }, tHome: { value: homeTex },
-  uHand: { value: [new THREE.Vector4(), new THREE.Vector4()] },
   uWalker: { value: new THREE.Vector4(0, 0, 0, CFG.windReach * CFG.unitsPerMetre) }, uWalkerVel: { value: new THREE.Vector3() }, uWindK: { value: new THREE.Vector4() }, uWind: { value: new THREE.Vector3(CFG.windPush, CFG.windAlong * CFG.unitsPerMetre, CFG.windWake * CFG.unitsPerMetre) },
-  uHandVel: { value: [new THREE.Vector3(), new THREE.Vector3()] },
   uFold: { value: CFG.fold }, uFoldScale: { value: CFG.foldScale }, uFoldSpeed: { value: CFG.foldSpeed },
   uNoiseScale: { value: CFG.noiseScale }, uNoiseSpeed: { value: CFG.noiseSpeed }, uFlow: { value: CFG.flow },
   uHomeK: { value: CFG.homeK }, uDrag: { value: CFG.drag }, uMaxSpeed: { value: CFG.maxSpeed },
-  uRadius: { value: CFG.handRadius }, uStir: { value: CFG.stir },
-  ...touch.uniforms,
 });
 Object.assign(posVar.material.uniforms, wallUniforms, { uDt: vu.uDt, tHome: vu.tHome });
 window.dataWeb = { CFG, uniforms: vu, player, leds, scene, get fps() { return fps; }, renderer, camera };   // live tuning from the console, e.g. dataWeb.uniforms.uFlow.value = 1
@@ -194,9 +171,8 @@ scene.add(points);
 
 // ─── Mirrors ────────────────────────────────────────────────────────────────
 // The floor is plain matte concrete: no reflection. The mirrors on Wall 1, opposite the screens: the
-// particles mirrored across Wall 1, drawn where its mirrors are (stencil 2). The portal's foil ceiling: its
-// LED walls mirrored across the ceiling, drawn on the foil (stencil 3), so the tunnel looks twice as high.
-for (const [ref, axis, at, dim, foil] of [[2, 'x', -2 * ROOM.halfW, CFG.mirrorDim, 0], [3, 'y', 2 * ROOM.arch.h, CFG.foilDim, 1]]) {
+// particles mirrored across Wall 1, drawn where its mirrors are (stencil 2). (The portal's foil: below.)
+for (const [ref, axis, at, dim, foil] of [[2, 'x', -2 * ROOM.halfW, CFG.mirrorDim, 0]]) {
   const m = new THREE.Points(geo, new THREE.ShaderMaterial({ ...pointsParams,
     uniforms: { ...pointsMat.uniforms, uDim: { value: dim }, uFoil: { value: foil } },
     stencilWrite: true, stencilRef: ref, stencilFunc: THREE.EqualStencilFunc }));
@@ -204,6 +180,44 @@ for (const [ref, axis, at, dim, foil] of [[2, 'x', -2 * ROOM.halfW, CFG.mirrorDi
   m.frustumCulled = false;
   m.renderOrder = 1;
   scene.add(m);
+}
+
+// ─── The material wall (wall.js) on the interactive screen and the portal ───
+// The TouchDesigner particle system. The interactive screen shows its own wall (7 × 3 m) and is touched; the
+// portal's two LED walls show one wall twice its depth long (6 × 2.5 m, as in TouchDesigner), unrolled from
+// the left wall's entrance past the far end and back along the right one, so the forms flow round from one
+// wall onto the other. Its foil ceiling shows both mirrored (stencil 3), so the tunnel looks twice as high.
+const touchWall = createWall(renderer, { w: CFG.endWallW, h: CFG.endWallH, seed: CFG.td.seed,
+  onTouch: (photo, p) => chime(photo.group, new THREE.Vector3(-p.x, p.y + CFG.endWallH / 2, 0).multiplyScalar(CFG.unitsPerMetre).setZ(ROOM.zEnd), 0.6) });
+const portalWall = createWall(renderer, { w: 2 * CFG.portalDepth, h: CFG.portalH, seed: CFG.portalSeed });
+const wallScreens = [touchWall.screen(0, 1, ROOM.endW, ROOM.endH)];
+wallScreens[0].rotation.y = Math.PI;   // facing into the room
+wallScreens[0].position.set(0, ROOM.endH / 2, ROOM.zEnd - 0.01 * CFG.unitsPerMetre);
+for (const side of [-1, 1]) for (const dim of [1, CFG.foilDim]) {
+  const { R, h, D, z } = ROOM.arch, m = portalWall.screen(side < 0 ? 0 : 0.5, 0.5, D, h, dim);
+  m.rotation.y = -side * Math.PI / 2;
+  m.position.set(side * (R + 0.01 * CFG.unitsPerMetre), h / 2, z);
+  if (dim < 1) {   // in the foil: mirrored across the ceiling, drawn only where the foil is
+    m.scale.y = -1; m.position.y = 1.5 * h; m.renderOrder = 1;
+    Object.assign(m.material, { side: THREE.DoubleSide, depthTest: false, depthWrite: false,
+      stencilWrite: true, stencilRef: 3, stencilFunc: THREE.EqualStencilFunc });
+  }
+  wallScreens.push(m);
+}
+scene.add(...wallScreens);
+Object.assign(window.dataWeb, { touchWall, portalWall, gpu });
+// Walking (and in VR) the two are 70 m apart: the one you're nearer moves every wallStep s (VR: every other
+// frame), the other only now and then; in the other views both every frame
+const wallDt = [0, 0];   // time since the touch wall, the portal last moved
+function updateWalls(dt) {
+  const k = CFG.unitsPerMetre, near = player.pos.z > 0 ? 0 : 1;
+  const touching = hands.filter(h => h.active && h.pinchT > 0.5).map(h => ({ x: -h.target.x / k, y: h.target.y / k - CFG.endWallH / 2 }));
+  [touchWall, portalWall].forEach((w, i) => {
+    wallDt[i] += dt;
+    if (walking() && wallDt[i] < (i === near ? CFG.wallStep : 0.12)) return;
+    w.update(wallDt[i], i ? undefined : touching);
+    wallDt[i] = 0;
+  });
 }
 
 // ─── Light ──────────────────────────────────────────────────────────────────
@@ -344,8 +358,6 @@ function updateHands(dt) {
     h.pinch += (h.pinchT - h.pinch) * Math.min(1, dt * 10);
     tmpVel.subVectors(h.pos, tmpPrev).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 12);
     h.vel.lerp(tmpVel, 0.3);
-    vu.uHand.value[i].set(h.pos.x, h.pos.y, h.pos.z, h.active ? 1 : 0);   // stirs (the cards appear calmly)
-    if (h.active) vu.uHandVel.value[i].copy(h.vel); else vu.uHandVel.value[i].set(0, 0, 0);
   });
 }
 
@@ -360,7 +372,7 @@ function updateMemory(dt) {
   }
   nodes.forEach((n, i) => {
     nodeData[i * 4] = n.mem;
-    nodeData[i * 4 + 1] = Math.max(n.heat, touch.glow(n));
+    nodeData[i * 4 + 1] = n.heat;
   });
   nodeTex.needsUpdate = true;
 }
@@ -408,6 +420,7 @@ function setCalm(on) {
   calm = on ? 1 : 0;
   setCalmSound(on);
   pointsMat.uniforms.uCalm.value = calm;
+  for (const m of wallScreens) m.material.uniforms.uDim.value = (m.renderOrder ? CFG.foilDim : 1) * (1 - 0.75 * calm);
   fill.intensity = CFG.ambient * (on ? 3 : 1);
   solids.setLit(on || CFG.houseLights > 0);
   document.getElementById('viewLabel').textContent = on ? 'Emergency · calm light · sound off · exits free' : VIEWS[view.i].name;
@@ -428,8 +441,6 @@ function applyTheme(name) {
   scene.fog.color.set(th.room.fog);
   hall.set(th.room.fog).multiplyScalar(name === 'dark' ? 0.35 : 1);
   hand.setSkin(th.room.skin);
-  swatchCache.clear();
-  touch.retheme();
 }
 
 // ─── Overlay: labels, hand rings ────────────────────────────────────────────
@@ -480,7 +491,7 @@ function updateStats(now) {
 window.addEventListener('keydown', e => {
   switch (e.key.toLowerCase()) {
     case 'i': debug = !debug; panel.classList.toggle('hidden', !debug); break;   // developer stats + hand reach rings
-    case 'r': nodes.forEach(n => { n.mem = 0; }); touch.reset(); break;
+    case 'r': nodes.forEach(n => { n.mem = 0; }); break;
     case 'n': toggleSound(); break;    // (S walks)
     case 'e': setCalm(!calm); break;   // emergency
     case 't': applyTheme(CFG.theme === 'dark' ? 'light' : 'dark'); break;
@@ -536,12 +547,6 @@ function updateHint() {
 }
 
 // ─── Main loop ──────────────────────────────────────────────────────────────
-// whoever the touch wall senses in front of it: you, walking (or in VR); in the other views the cursor on it
-function sensed() {
-  const p = player.pos, k = CFG.unitsPerMetre;
-  if (walking()) return p.z < ROOM.zEnd && p.z > ROOM.zEnd - CFG.senseDist * k && Math.abs(p.x) < ROOM.endW / 2 + 0.5 * k ? p : null;
-  return hands[0].active && atEnd(hands[0].target) ? hands[0].target : null;
-}
 let last = performance.now(), time = 0;
 function frame() {
   const now = performance.now();   // (not the loop's own time: a headset's clock may start elsewhere)
@@ -557,12 +562,12 @@ function frame() {
   updateLight(dt);
   updateView(dt);
   updateHands(dt);
-  touch.update(dt, time, sensed());
   updateScreenLight();
   updateMemory(dt);
   vu.uTime.value = time; vu.uDt.value = dt;
   renderer.xr.enabled = false;   // the simulation's passes use their own camera, not the headset's
   gpu.compute();
+  updateWalls(dt);
   renderer.xr.enabled = true;
   pointsMat.uniforms.tPos.value = gpu.getCurrentRenderTarget(posVar).texture;
   pointsMat.uniforms.tVel.value = gpu.getCurrentRenderTarget(velVar).texture;

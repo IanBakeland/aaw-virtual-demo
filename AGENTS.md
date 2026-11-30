@@ -4,7 +4,7 @@ Instructions for any coding agent (Claude Code, Codex, …) working in this fold
 
 ## What this is
 
-A Three.js/WebGL GPU particle prototype for an architectural installation at ARCHITECT@WORK Kortrijk 2027 (student project). Architectural material data becomes a living particle system on **screens in a black corridor (40 m)**: four 85" TVs on the exit wall (Wall 2), a pair side by side in each half, with a mirror opposite each on Wall 1, an LED **portal** across one end and an **interactive screen** across the other; two long white **LED lines** in the floor along the zebra crossing, the entrance side broken at the entrance; the corridor itself is dark (skylight covered, tube lights off). The middle (entrance + emergency exit) and both ends stay free. Simulated in one 3D scene (see README, branch `feature/portal-led-corridor`). Priority: convincing visuals and reliable interaction over technical complexity.
+A Three.js/WebGL GPU particle prototype for an architectural installation at ARCHITECT@WORK Kortrijk 2027 (student project). Architectural material data becomes a living particle system on **screens in a black corridor (40 m)**: four 85" TVs on the exit wall (Wall 2), a pair side by side in each half, with a mirror opposite each on Wall 1, an LED **portal** across one end and an **interactive screen** across the other (both showing the material wall, a TouchDesigner port); two long white **LED lines** in the floor along the zebra crossing, the entrance side broken at the entrance; the corridor itself is dark (skylight covered, tube lights off). The middle (entrance + emergency exit) and both ends stay free. Simulated in one 3D scene (see README, branch `feature/portal-led-corridor`). Priority: convincing visuals and reliable interaction over technical complexity.
 
 ## Run
 
@@ -20,8 +20,9 @@ Live tuning from the console: `dataWeb.uniforms.uFlow.value = 1`, `dataWeb.CFG`.
 - **Stack is fixed**: plain ES modules, `three@0.160.0` via the importmap in `index.html`, `GPUComputationRenderer`, Web Audio, WebXR through three's own `renderer.xr`. No npm, no bundler, no framework, no backend, no WebGPU, no other engine.
 - **Never** replace the GPU simulation with DOM elements, CSS animations or CPU per-particle loops.
 - **Mouse must always work** without sound. Audio blocked or a GPU feature missing → short message in `#msg`, everything else keeps running.
-- **Don't remove existing features** (sound, collective memory, touch wall cards) unless they're replaced by something that does the same job. Understand first. (Hand tracking, the controls panel, the corridor-screen reveal, the portal card, the portal building itself and the echo were removed on request.)
-- **Data honesty**: only placeholder content, clearly marked as placeholder. Never invent real exhibitors, products, partnerships, certifications or sustainability claims. Only show fields that exist in the data.
+- **Don't remove existing features** (sound, collective memory, the material wall) unless they're replaced by something that does the same job. Understand first. (Hand tracking, the controls panel, the corridor-screen reveal, the portal card, the portal building itself, the echo, and the touch wall's cards, filters and call to touch were removed on request.)
+- **The material wall** (`wall.js`) is a port of the TouchDesigner project `AW_materiaalmuur.toe` (via its WebGPU version in `../ArchitectAtWork/ThreeToTouchDesigner`): keep its shader maths, names, salts and `CFG.td` defaults the same as there; port changes there the same way.
+- **Data honesty**: only placeholder content, clearly marked as placeholder. (Exception: the material wall's product photos, from the client's TouchDesigner project: show only the photos, never the exhibitor names or claims about them.) Never invent real exhibitors, products, partnerships, certifications or sustainability claims. Only show fields that exist in the data.
 - **No physical-world claims**: the floor is plain matte concrete (no reflection), the walls are hung with black curtains; nothing is projected on them and nothing is sensed there.
 - Out of scope: projector calibration, foot tracking, LiDAR, multi-PC setups.
 
@@ -30,11 +31,12 @@ Live tuning from the console: `dataWeb.uniforms.uFlow.value = 1`, `dataWeb.CFG`.
 ```
 index.html        markup only (importmap, canvases, stats panel, hint)
 css/style.css     all styles
-js/main.js        entry: renderer, scene, GPU sim setup, interaction, cards, overlay, UI, main loop
+js/main.js        entry: renderer, scene, GPU sim setup, interaction, material walls on their screens, overlay, UI, main loop
 js/room.js        room: curtained walls, screens + mirrors, portal, skylight roof, zebra crossings, surfacePoint, pick, views + camera, edges, free zones
 js/walk.js        first-person walking: keys, pointer lock, mouse look, collision areas
 js/xr.js          VR (WebXR, Quest Browser): headset camera, hand rays + pinch, fingertips, teleport
-js/touchwall.js   the interactive screen as a touch wall: senses who stands in front, call to touch, cards + filters on the wall
+js/wall.js        the material wall (TouchDesigner port): its own sim (one MRT pass), its image, touch slots; on the interactive screen + portal
+photos/           the material wall's product photos (512 px)
 quest-mirror.sh   live view of the Quest wearer's eye on the Mac, over USB or Wi-Fi (adb + ffplay)
 manifest.webmanifest, sw.js, icons/   the installable Quest app: name + icon, offline cache (https only)
 quest-app/        Quest app (APK) via Meta's Bubblewrap: build.sh, twa-manifest.json; keystore stays local
@@ -47,7 +49,6 @@ js/ledwall.js     ledwall.html: the demo's particles filmed onto simulated LED w
 js/config.js      CFG: every tuning value (counts, forces, radii, budgets)
 js/shaders.js     all GLSL: velShader, posShader, points vertex/fragment (+ lines)
 js/sound.js       Web Audio ambience (optional)
-js/swatch.js      generated placeholder images per material
 js/state.js       shared mutable state (view, nodes, hands)
 js/utils.js       seeded rand/gauss, clamp, setMsg
 ```
@@ -59,7 +60,7 @@ js/utils.js       seeded rand/gauss, clamp, setMsg
 - GLSL lives in `shaders.js` as template strings with `/* glsl */`. Per-material uniform array sizes are injected via template (`pointsVertex(N)`); keep uniform arrays small (7 categories, ~33 materials).
 - Deterministic layout: use `rand`/`gauss` from `utils.js` (seeded), not `Math.random`, for anything spatial.
 - Shared state goes through `state.js`; avoid new globals beyond `window.dataWeb` (debug handle).
-- Prefer extending existing functions (`updateHands`, `updateMemory`, `drawOverlay`, `touch.update`) over parallel systems. New file only when a concern is clearly separate (e.g. `room.js`).
+- Prefer extending existing functions (`updateHands`, `updateMemory`, `drawOverlay`, `updateWalls`) over parallel systems. New file only when a concern is clearly separate (e.g. `room.js`).
 - Per-particle data: positions/velocities in GPU textures; static per-particle info in `DataTexture`s (`tHome`, planned `tMeta`). Read them in both sim and render shaders.
 - Anything with `localStorage`: wrap in try/catch, must work without it.
 
@@ -98,10 +99,9 @@ Never claim a feature works without having done this. If something could not be 
 | click | walking: step in (pointer lock) · Esc releases |
 | W A S D / arrows, Shift, Space | walk, run, jump (walking past the corridor screens carries their particles along with you, strongly) |
 | mouse move | walking: look (hand points at the view's centre) · only the touch wall answers the hand |
-| press within 3 m | interactive screen (touch wall): cards + filters around the hand; tap a filter / card (the card: material info + stand number) · nothing from afar |
+| press within 3 m | interactive screen (touch wall): the material under the hand gathers into a product formation; let go: it dissolves · nothing from afar |
 | portal | no interaction, only the particle system |
 | E | emergency mode: white light, sound off |
-| Esc / click empty | close card |
 | Tab / arrows, Enter | cycle / select materials by keyboard |
 | I | stats panel + hand reach rings |
 | R | reset memory, connections, selection |
@@ -111,7 +111,7 @@ Never claim a feature works without having done this. If something could not be 
 | touchpad 2 fingers | swipe: turn camera · pinch: zoom |
 | 0 | walking: back to the entrance · other views: reset camera |
 | VR: point + pinch | press (only on the touch wall) · pinch on the floor and let go: step there |
-| VR: fingertip on the interactive screen, or point + reach out within 3 m | touch: cards + filters, tap a filter / card |
+| VR: fingertip on the interactive screen, or point + reach out within 3 m | touch: the material gathers under it |
 | VR controllers | shown as hands · trigger (or grip) = press, also on the touch wall within 3 m · left stick walks (click in: run) · right stick turns smoothly |
 
 ## Definition of done (per milestone)

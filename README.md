@@ -10,9 +10,10 @@ ES modules can't load from `file://`, so serve the folder:
 python3 -m http.server 8000
 ```
 
-Open http://localhost:8000. Add `?n=640` (≈410k) for more density or `?n=256` on slower machines (default 448 → ~200k particles).
+Open http://localhost:8000. `?n=256` on slower machines (corridor screens, default 368 → ~135k particles); `?wn=` sets the
+material wall's particles per wall (default 400 → 160k; VR 128 → 16k).
 `ledwall.html`: the same particle system shown on simulated LED walls (the tunnel's and the 7 × 3 m wall) at a pixel
-pitch you choose, from far and up close; it films the demo's portal and interactive screen (`js/ledwall.js`).
+pitch you choose, from far and up close; it shows the material wall's images of the portal and the interactive screen (`js/ledwall.js`).
 
 ## VR (Quest 2, WebXR)
 
@@ -58,12 +59,13 @@ a hand model that follows your fingers (the WebXR generic hand, skin colour `CFG
 ```
 index.html        markup only
 css/style.css     all styles
-js/main.js        entry: scene, GPU simulation, cards, overlay, UI, main loop
+js/main.js        entry: scene, GPU simulation, material walls placed on their screens, overlay, UI, main loop
 js/materials.js   material data: replace the placeholder content here
 js/room.js        the room: black corridor, exit, screens + mirrors, portal, interactive screen, views/camera, raycast, free zones
 js/walk.js        first-person walking: keys, pointer lock, mouse look, collision
 js/xr.js          VR (WebXR): headset camera, hand rays + pinch, fingertips (touch wall), teleport, VR button
-js/touchwall.js   the interactive screen as a touch wall: sensing, the call to touch, cards + filters on the wall, linger and fade
+js/wall.js        the material wall: the TouchDesigner particle system (AW_materiaalmuur.toe) on the interactive screen (touched) and the portal
+photos/           its 20 product photos (512 px), listed in PHOTOS in materials.js
 quest-mirror.sh   live view of the Quest wearer's eye on this Mac, over USB or Wi-Fi (adb + ffplay)
 manifest.webmanifest, sw.js, icons/   the installable app: name + icon, offline cache
 quest-app/        builds the Quest app (APK) with Bubblewrap: build.sh, twa-manifest.json
@@ -75,7 +77,6 @@ js/surfaces.js    (also) the halls' textures: concrete, wall panels, ceiling pan
 js/config.js      tuning values (CFG)
 js/shaders.js     GLSL: simulation + particle rendering
 js/sound.js       Web Audio ambience (optional)
-js/swatch.js      generated placeholder images per material
 js/state.js       shared state (view size, nodes, hands)
 js/utils.js       seeded random, clamp, status message
 ```
@@ -100,21 +101,23 @@ projectors and cameras along the whole corridor are too expensive):
   m) and show in the mirrors.
 - **The portal** (client meeting 02: a box tunnel of Matrix frames across one end, `ROOM.arch`; `portalW` 3 m
   (width not decided yet), `portalH` 2.5 m, `portalDepth` 3 m): LED walls left and right, a reflective foil as
-  its ceiling. The particles live on both LED walls; the foil shows them mirrored (stencil 3, `foilDim`), so the
-  tunnel looks twice as high. At both ends a **mouth**, the way in and out: a matte black front around the
+  its ceiling. Both LED walls show the **material wall** (below) as one 6 × 2.5 m wall, as in TouchDesigner, unrolled
+  from the left wall's entrance past the far end and back along the right one; the foil shows them mirrored
+  (stencil 3, `foilDim`), so the tunnel looks twice as high. At both ends a **mouth**, the way in and out: a matte black front around the
   opening, 0.9 m wider each side and 0.5 m taller (`portalMouth`), with a thin white light line framing the
-  opening and crossing the floor under it (`portalLine`). No interaction: only the particle system (it carries the interactive screen's
-  materials, and nothing done there changes it).
-- **The interactive screen** (7 × 3 m) across the other end is a **touch wall** (`touchwall.js`, after the
-  storyboard): no gestures from afar, you have to stand at it. Whoever is sensed in front of it (`senseDist`
-  3 m) gets a call in front of them: the cloud parts calmly around a hand made of dots, "put your hand on the
-  screen". A touch (walking: press within `touchReach`, 3 m; VR: your fingertip, or a pinch or trigger from as far) brings up four material cards
-  (the materials around your hand) and the seven category filters, on the wall itself. Tap a filter to show that
-  category (several: taken in turn). A card tells about its material: category, name, description, and at the
-  bottom where to find it, the **stand number** and the partner (both placeholders: `standOf`, `PARTNER` in
-  `materials.js`); tap it and it stands out and its material glows in the cloud. Hand off, or walking along the wall: everything stays put while someone is
-  sensed. Nobody left: it stays `touchLinger` (6 s) and fades out softly (`touchFade`). The particles never
-  explode: they only make room around the cards and stir under your hand.
+  opening and crossing the floor under it (`portalLine`). No interaction: only the particle system (its own forms, `portalSeed`;
+  nothing done at the interactive screen changes it).
+- **The interactive screen** (7 × 3 m) across the other end is a **touch wall** showing the **material wall**
+  (`wall.js`): the particle system of the TouchDesigner project `AW_materiaalmuur.toe`, ported line by line (via
+  its WebGPU version `ThreeToTouchDesigner`) to GLSL. A few large clouds drift over a black wall, each showing a
+  product photo (`photos/`, `PHOTOS` in `materials.js`) and slowly cycling through them; dust at their edges, a
+  faint web over the wall, folds lit from the top left. Touch it (walking: press within `touchReach`, 3 m; VR: your
+  fingertip, or a pinch or trigger from as far) and the material under your hand gathers into a dense product
+  formation, with a loose cloud around it; let go and it dissolves back into the flow (TouchDesigner's `touch_input`:
+  `attack`, `release`, `followLag`). Its chime is the photo's group. All TouchDesigner parameters, with their names,
+  are in `CFG.td`. Like TouchDesigner it renders its own image (its own camera, 1280 px wide, `wallRes`), which the
+  screens show through its colour grade. Walking (and in VR) only the wall you're near moves every frame (in VR
+  every other frame, `wallStep`), the other one now and then.
 - **Sound**: the listener follows the camera, so every station is its own speaker. Each category has its own
   timbre (`bell` in `materials.js`: wood short and warm, metal long and bright, glass high).
 - **Emergency mode** (`E`): steady white LED light, brighter ceiling lights, screens dimmed, sound off.
@@ -132,7 +135,8 @@ projectors and cameras along the whole corridor are too expensive):
   light comes from the screens, the portal and the LED lines (fill `ambient` 0.22). In an emergency the tube
   lights come on. Wall height estimated from the
   photo: 5 m (`wallH`).
-- Default density is now `?n=448` (≈200k): the particles cover far less area than the old 84 m walls.
+- Default density is now `?n=368` (≈135k) on the corridor screens only (the interactive screen and the portal
+  show the material wall).
   Measured: 120 fps (the display's cap) at 200k and at 410k, walking past the mirrors.
 
 ## First-person exploration (branch `feature/first-person-exploration`)
@@ -197,9 +201,9 @@ How it fits in:
 | W A S D / arrows | walk (2.5 m/s) · Shift runs (5 m/s) |
 | Space | jump (≈50 cm) |
 | mouse | walking: look around, the hand points where you look · only the touch wall answers the hand |
-| walking past a wall | the particles are carried along with you: on the corridor screens strongly (left to right when you pass left to right), on the touch wall softly, the portal not at all: a sweep goes with you: a band about 1 m wide, where you are, moves along the screens with you and takes the particles in it your way, lighting up; behind you they drift back (`CFG.windK`, `CFG.windAlong`, `CFG.windPush`, `CFG.windShift`, `CFG.windReach`); any step counts, standing still nothing |
+| walking past a wall | the particles on the corridor screens are carried along with you (left to right when you pass left to right): a sweep goes with you: a band about 1 m wide, where you are, moves along the screens with you and takes the particles in it your way, lighting up; behind you they drift back (`CFG.windK`, `CFG.windAlong`, `CFG.windPush`, `CFG.windShift`, `CFG.windReach`); any step counts, standing still nothing |
 | right mouse drag | walking without pointer lock (where the browser doesn't allow it): look around |
-| interactive screen (touch wall) | walk up to it (a call appears) · press on it within 3 m: cards + filters appear around your hand · tap a filter / a card · in the other views the cursor on it counts as someone in front |
+| interactive screen (touch wall) | press and hold on it within 3 m: the material under your hand gathers into a product formation; let go and it dissolves (in the other views: the cursor on it) |
 | portal | no interaction: only the particle system |
 | E | emergency mode: white light, sound off, exits free |
 | I | developer stats (fps, particles) + hand reach rings |
