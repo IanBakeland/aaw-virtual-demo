@@ -97,6 +97,7 @@ export const CFG = {
   handRadius: 1.3,      // world units: the ring drawn around a hand (I)
   handSmooth: 0.45,
   // the interactive screen is a touch wall: it reacts only to a real touch (metres)
+  senseDist: 3,         // someone this close in front of it is sensed: the call to touch it appears in front of them
   touchReach: 3,        // walking: your hand reaches the wall from this far (eye to the spot touched); further away it's only seen
   // the material wall (wall.js): the particle system of the TouchDesigner project AW_materiaalmuur.toe on the
   // interactive screen (touched) and the portal's LED walls (only the particles). Its own units: metres.

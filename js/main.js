@@ -15,6 +15,7 @@ import { createLeds } from './leds.js';
 import { createHalls } from './halls.js';
 import { createXR } from './xr.js';
 import { createWall } from './wall.js';
+import { createTouchCall } from './touchwall.js';
 
 // ─── Renderer + camera ──────────────────────────────────────────────────────
 const canvas = document.getElementById('gl');
@@ -205,6 +206,8 @@ for (const side of [-1, 1]) for (const dim of [1, CFG.foilDim]) {
   wallScreens.push(m);
 }
 scene.add(...wallScreens);
+const touchCall = createTouchCall();   // the call to touch it (touchwall.js), in front of whoever stands there
+scene.add(touchCall.group);
 Object.assign(window.dataWeb, { touchWall, portalWall, gpu });
 // Walking (and in VR) the two are 70 m apart: the one you're nearer moves every wallStep s (VR: every other
 // frame), the other only now and then; in the other views both every frame
@@ -547,6 +550,12 @@ function updateHint() {
 }
 
 // ─── Main loop ──────────────────────────────────────────────────────────────
+// whoever the touch wall senses in front of it: you, walking (or in VR); in the other views the cursor on it
+function sensed() {
+  const p = player.pos, k = CFG.unitsPerMetre;
+  if (walking()) return p.z < ROOM.zEnd && p.z > ROOM.zEnd - CFG.senseDist * k && Math.abs(p.x) < ROOM.endW / 2 + 0.5 * k ? p : null;
+  return hands[0].active && atEnd(hands[0].target) ? hands[0].target : null;
+}
 let last = performance.now(), time = 0;
 function frame() {
   const now = performance.now();   // (not the loop's own time: a headset's clock may start elsewhere)
@@ -562,6 +571,7 @@ function frame() {
   updateLight(dt);
   updateView(dt);
   updateHands(dt);
+  touchCall.update(dt, time, sensed(), touchWall.touched);
   updateScreenLight();
   updateMemory(dt);
   vu.uTime.value = time; vu.uDt.value = dt;
