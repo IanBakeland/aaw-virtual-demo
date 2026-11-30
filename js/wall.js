@@ -171,6 +171,7 @@ export function createWall(renderer, { w, h, seed, onTouch }) {
       renderer.setRenderTarget(prev);
     },
     get time() { return time; },
+    get touched() { return Math.max(...touches.map(s => s.z)); },   // how strongly a hand is on it (0..1)
     loaded,
   };
 }

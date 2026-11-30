@@ -64,6 +64,7 @@ js/materials.js   material data: replace the placeholder content here
 js/room.js        the room: black corridor, exit, screens + mirrors, portal, interactive screen, views/camera, raycast, free zones
 js/walk.js        first-person walking: keys, pointer lock, mouse look, collision
 js/xr.js          VR (WebXR): headset camera, hand rays + pinch, fingertips (touch wall), teleport, VR button
+js/touchwall.js   the call to touch on the interactive screen: a dotted hand, a widening ring, "put your hand on the screen", in front of whoever stands within 3 m
 js/wall.js        the material wall: the TouchDesigner particle system (AW_materiaalmuur.toe) on the interactive screen (touched) and the portal
 photos/           its 20 product photos (512 px), listed in PHOTOS in materials.js
 quest-mirror.sh   live view of the Quest wearer's eye on this Mac, over USB or Wi-Fi (adb + ffplay)
@@ -113,7 +114,8 @@ projectors and cameras along the whole corridor are too expensive):
   product photo (`photos/`, `PHOTOS` in `materials.js`) and slowly cycling through them; dust at their edges, a
   faint web over the wall, folds lit from the top left. Touch it (walking: press within `touchReach`, 3 m; VR: your
   fingertip, or a pinch or trigger from as far) and the material under your hand gathers into a dense product
-  formation, with a loose cloud around it; let go and it dissolves back into the flow (TouchDesigner's `touch_input`:
+  formation, with a loose cloud around it (whoever stands within `senseDist`, 3 m, first sees a calm call in front of
+  them: a hand made of dots on a soft dark patch, "put your hand on the screen", `touchwall.js`; it fades while touching); let go and it dissolves back into the flow (TouchDesigner's `touch_input`:
   `attack`, `release`, `followLag`). Its chime is the photo's group. All TouchDesigner parameters, with their names,
   are in `CFG.td`. Like TouchDesigner it renders its own image (its own camera, 1280 px wide, `wallRes`), which the
   screens show through its colour grade. Walking (and in VR) only the wall you're near moves every frame (in VR
@@ -203,7 +205,7 @@ How it fits in:
 | mouse | walking: look around, the hand points where you look · only the touch wall answers the hand |
 | walking past a wall | the particles on the corridor screens are carried along with you (left to right when you pass left to right): a sweep goes with you: a band about 1 m wide, where you are, moves along the screens with you and takes the particles in it your way, lighting up; behind you they drift back (`CFG.windK`, `CFG.windAlong`, `CFG.windPush`, `CFG.windShift`, `CFG.windReach`); any step counts, standing still nothing |
 | right mouse drag | walking without pointer lock (where the browser doesn't allow it): look around |
-| interactive screen (touch wall) | press and hold on it within 3 m: the material under your hand gathers into a product formation; let go and it dissolves (in the other views: the cursor on it) |
+| interactive screen (touch wall) | walk up to it (within 3 m a call appears) · press and hold on it within 3 m: the material under your hand gathers into a product formation; let go and it dissolves (in the other views: the cursor on it) |
 | portal | no interaction: only the particle system |
 | E | emergency mode: white light, sound off, exits free |
 | I | developer stats (fps, particles) + hand reach rings |

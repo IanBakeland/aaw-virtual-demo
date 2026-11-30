@@ -20,7 +20,7 @@ Live tuning from the console: `dataWeb.uniforms.uFlow.value = 1`, `dataWeb.CFG`.
 - **Stack is fixed**: plain ES modules, `three@0.160.0` via the importmap in `index.html`, `GPUComputationRenderer`, Web Audio, WebXR through three's own `renderer.xr`. No npm, no bundler, no framework, no backend, no WebGPU, no other engine.
 - **Never** replace the GPU simulation with DOM elements, CSS animations or CPU per-particle loops.
 - **Mouse must always work** without sound. Audio blocked or a GPU feature missing → short message in `#msg`, everything else keeps running.
-- **Don't remove existing features** (sound, collective memory, the material wall) unless they're replaced by something that does the same job. Understand first. (Hand tracking, the controls panel, the corridor-screen reveal, the portal card, the portal building itself, the echo, and the touch wall's cards, filters and call to touch were removed on request.)
+- **Don't remove existing features** (sound, collective memory, the material wall) unless they're replaced by something that does the same job. Understand first. (Hand tracking, the controls panel, the corridor-screen reveal, the portal card, the portal building itself, the echo, and the touch wall's cards and filters were removed on request.)
 - **The material wall** (`wall.js`) is a port of the TouchDesigner project `AW_materiaalmuur.toe` (via its WebGPU version in `../ArchitectAtWork/ThreeToTouchDesigner`): keep its shader maths, names, salts and `CFG.td` defaults the same as there; port changes there the same way.
 - **Data honesty**: only placeholder content, clearly marked as placeholder. (Exception: the material wall's product photos, from the client's TouchDesigner project: show only the photos, never the exhibitor names or claims about them.) Never invent real exhibitors, products, partnerships, certifications or sustainability claims. Only show fields that exist in the data.
 - **No physical-world claims**: the floor is plain matte concrete (no reflection), the walls are hung with black curtains; nothing is projected on them and nothing is sensed there.
@@ -37,6 +37,7 @@ js/walk.js        first-person walking: keys, pointer lock, mouse look, collisio
 js/xr.js          VR (WebXR, Quest Browser): headset camera, hand rays + pinch, fingertips, teleport
 js/wall.js        the material wall (TouchDesigner port): its own sim (one MRT pass), its image, touch slots; on the interactive screen + portal
 photos/           the material wall's product photos (512 px)
+js/touchwall.js   the call to touch on the interactive screen, in front of whoever stands within 3 m
 quest-mirror.sh   live view of the Quest wearer's eye on the Mac, over USB or Wi-Fi (adb + ffplay)
 manifest.webmanifest, sw.js, icons/   the installable Quest app: name + icon, offline cache (https only)
 quest-app/        Quest app (APK) via Meta's Bubblewrap: build.sh, twa-manifest.json; keystore stays local
