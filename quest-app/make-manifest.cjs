@@ -2,7 +2,7 @@
 const core = require(require('child_process').execSync('npm root -g').toString().trim()
   + '/@meta-quest/bubblewrap-cli/node_modules/@meta-quest/bubblewrap-core');
 (async () => {
-  const m = await core.TwaManifest.fromWebManifest('https://ianbakeland.com/data-web-aaw/manifest.webmanifest');
+  const m = await core.TwaManifest.fromWebManifest('https://ianbakeland.com/aaw-virtual-demo/manifest.webmanifest');
   Object.assign(m, {
     packageId: 'com.ianbakeland.datawebvr', isMetaQuest: true, horizonOSAppMode: 'immersive',
     signingKey: { path: './android.keystore', alias: 'android' }, appVersionCode: 1, appVersionName: '1.0.0',
