@@ -101,14 +101,11 @@ for (let i = 0; i < COUNT; i++) {
   pos0.image.data.set([off.x, off.y, off.z, rand()], i * 4);   // w = per-particle seed
 }
 const homeTex = Object.assign(new THREE.DataTexture(homeData, SIZE, SIZE, THREE.RGBAFormat, THREE.FloatType), { needsUpdate: true });
-const wallUniforms = {   // shared by the simulation and the renderer
+const wallUniforms = {   // shared by the simulation and the renderer (WALL in shaders.js)
   uTime: { value: 0 },
-  uO1: { value: SURF.wall1.o }, uN1: { value: SURF.wall1.n }, uO2: { value: SURF.wall2.o }, uN2: { value: SURF.wall2.n },
-  uBox: { value: new THREE.Vector3(ROOM.halfW, ROOM.H / 2, ROOM.front) },   // half-size of the room, centred above the floor
-  uEnd: { value: new THREE.Vector3(ROOM.zEnd, ROOM.endW / 2, ROOM.endH) },   // interactive screen: z, half-width, height
+  uO2: { value: SURF.wall2.o }, uN2: { value: SURF.wall2.n },
   uScreen: { value: new THREE.Vector4(Math.abs(ROOM.stations[0].z), Math.abs(ROOM.stations[1].z), ROOM.screen.w / 2, 0) },   // outer, inner TV
   uScreenY: { value: new THREE.Vector2(ROOM.screen.y, ROOM.screen.y + ROOM.screen.h) },
-  uArch: { value: new THREE.Vector4(ROOM.arch.z, ROOM.arch.R, ROOM.arch.h, ROOM.arch.D / 2) },
 };
 
 const velVar = gpu.addVariable('textureVelocity', velShader, vel0);
@@ -118,7 +115,7 @@ gpu.setVariableDependencies(posVar, [posVar, velVar]);
 const vu = velVar.material.uniforms;
 Object.assign(vu, wallUniforms, {
   uDt: { value: 0.016 }, tHome: { value: homeTex },
-  uWalker: { value: new THREE.Vector4(0, 0, 0, CFG.windReach * CFG.unitsPerMetre) }, uWalkerVel: { value: new THREE.Vector3() }, uWindK: { value: new THREE.Vector4() }, uWind: { value: new THREE.Vector3(CFG.windPush, CFG.windAlong * CFG.unitsPerMetre, CFG.windWake * CFG.unitsPerMetre) },
+  uWalker: { value: new THREE.Vector4(0, 0, 0, CFG.windReach * CFG.unitsPerMetre) }, uWalkerVel: { value: new THREE.Vector3() }, uWindK: { value: 0 }, uWind: { value: new THREE.Vector3(CFG.windPush, CFG.windAlong * CFG.unitsPerMetre, CFG.windWake * CFG.unitsPerMetre) },
   uFold: { value: CFG.fold }, uFoldScale: { value: CFG.foldScale }, uFoldSpeed: { value: CFG.foldSpeed },
   uNoiseScale: { value: CFG.noiseScale }, uNoiseSpeed: { value: CFG.noiseSpeed }, uFlow: { value: CFG.flow },
   uHomeK: { value: CFG.homeK }, uDrag: { value: CFG.drag }, uMaxSpeed: { value: CFG.maxSpeed },
@@ -161,8 +158,8 @@ const pointsMat = new THREE.ShaderMaterial({ ...pointsParams, depthTest: true, u
   uCatColor: { value: CATEGORIES.map(c => c.col) },
   tNodes: { value: nodeTex }, uNodes: { value: nodes.length },
   uRefDist: { value: 1 }, uFog: { value: new THREE.Vector2() },
-  uWallAlpha: { value: new THREE.Vector4(1, 1, 1, 1) },   // Wall 1, Wall 2, portal, interactive screen: faded out when viewing another straight on
-  uDim: { value: 1 }, uFoil: { value: 0 }, uCalm: { value: 0 },
+  uAlpha: { value: 1 },   // faded out when another screen is viewed straight on
+  uDim: { value: 1 }, uCalm: { value: 0 },
   uShadow: { value: new THREE.Color() }, uLight: { value: new THREE.Color() },   // set per theme in applyTheme
   uShadowMix: { value: 0.3 }, uBoost: { value: 1.15 },
 } });
@@ -525,16 +522,14 @@ function setView(i) {
   zones.visible = !!VIEWS[view.i].plan;
   if (!calm) document.getElementById('viewLabel').textContent = VIEWS[view.i].name;
 }
-const wallAlpha = new THREE.Vector4();
 function updateView(dt) {
   if (!xr.on) updateCamera(dt);
   else { ROOM.refDist = VIEWS[0].refDist; ROOM.farDepth = VIEWS[0].farDepth; }   // the headset moves the camera (walk view)
   const u = pointsMat.uniforms;
   u.uRefDist.value = ROOM.refDist;
   u.uFog.value.set(ROOM.refDist, ROOM.farDepth + 3);   // the far end of the room a little dimmer
-  const s = VIEWS[view.i].surf;
-  wallAlpha.set(...['wall1', 'wall2', 'arch', 'endNear'].map(k => !s || SURF[k] === s ? 1 : 0));
-  u.uWallAlpha.value.lerp(wallAlpha, 1 - Math.exp(-dt * 4));
+  const s = VIEWS[view.i].surf, want = !s || s === SURF.wall2 ? 1 : 0;   // the TVs, unless another screen is viewed straight on
+  u.uAlpha.value += (want - u.uAlpha.value) * (1 - Math.exp(-dt * 4));
 }
 
 function resize() {
@@ -578,7 +573,7 @@ function frame() {
   vu.uWalker.value.set(player.pos.x, 1.3 * CFG.unitsPerMetre, player.pos.z, vu.uWalker.value.w);
   const wsp = Math.hypot(player.vel.x, player.vel.z), wk = CFG.unitsPerMetre;   // along the floor (not a jump or a nod)
   vu.uWalkerVel.value.copy(player.vel).setY(0).setLength(CFG.windShift * wk);
-  vu.uWindK.value.fromArray(CFG.windK).multiplyScalar(walking() ? THREE.MathUtils.smoothstep(wsp, CFG.windFrom * wk, 3 * CFG.windFrom * wk) : 0);
+  vu.uWindK.value = walking() ? CFG.windK * THREE.MathUtils.smoothstep(wsp, CFG.windFrom * wk, 3 * CFG.windFrom * wk) : 0;
   updateLight(dt);
   updateView(dt);
   updateHands(dt);

@@ -32,32 +32,14 @@ vec3 curl(vec3 p){
 }
 `;
 
-// Particles live on the screens: the corridor screens on both walls, the portal and the interactive screen.
-// Which one follows from where a particle's home is: 0 = Wall 1 (x < 0), 1 = Wall 2 (x > 0), 2 = the
-// portal (z < 0, its two LED walls), 3 = the interactive screen (z > 0).
-const WALLS = /* glsl */`
+// The corridor web lives on the four TVs on Wall 2 (the interactive screen and the portal show the material
+// wall instead, below). Its particles stay in Wall 2's plane; the mirrors opposite draw them reflected.
+const WALL = /* glsl */`
 uniform float uTime;
-uniform vec3 uO1, uN1, uO2, uN2;   // walls: a point on it, normal into the room
-uniform vec3 uBox;                 // half-size of the room, centred above the middle of the floor
-uniform vec3 uEnd;                 // interactive screen: z, half-width, height
-uniform vec4 uScreen;              // corridor screens: |z| of the outer and inner TV's centres (the same either side of the middle), half-width
-uniform vec2 uScreenY;             // their bottom, top
-uniform vec4 uArch;                // portal: z, half its inside width, its height, half its depth
-float wallOf(vec3 home){
-  if (abs(home.z) > (uBox.z + uEnd.x) * 0.5) return home.z < 0.0 ? 2.0 : 3.0;
-  return home.x < 0.0 ? 0.0 : 1.0;
-}
-vec3 wallNormal(float w){ return w == 0.0 ? uN1 : w == 1.0 ? uN2 : vec3(0.0, 0.0, -1.0); }
-// The portal's LED walls: their normal points into the passage
-vec3 archNormal(vec3 p){ return vec3(p.x < 0.0 ? 1.0 : -1.0, 0.0, 0.0); }
-vec3 surfNormal(vec3 p, float w){ return w == 2.0 ? archNormal(p) : wallNormal(w); }
-vec3 onWall(vec3 p, float w){
-  // the portal: onto the nearest of its walls (one drifting up past the ceiling fades out there, see outside)
-  if (w == 2.0) return vec3(p.x < 0.0 ? -uArch.y : uArch.y, p.y, p.z);
-  if (w == 3.0) { p.z = uEnd.x; return p; }
-  vec3 n = wallNormal(w);
-  return p - n * dot(p - (w == 0.0 ? uO1 : uO2), n);
-}
+uniform vec3 uO2, uN2;     // Wall 2: a point on it, its normal into the room
+uniform vec4 uScreen;      // the TVs: |z| of the outer and inner TV's centres (the same either side of the middle), half-width
+uniform vec2 uScreenY;     // their bottom, top
+vec3 onWall(vec3 p){ return p - uN2 * dot(p - uO2, uN2); }
 `;
 
 export const velShader = /* glsl */`
@@ -66,14 +48,13 @@ uniform sampler2D tHome;
 uniform vec4 uWalker;        // the walking visitor: xyz = body position, w = reach of their wind
 uniform vec3 uWalkerVel;     // their walking direction × windShift
 uniform vec3 uWind;          // the sweep: its push, its width along the wall, its wake behind the visitor
-uniform vec4 uWindK;         // how strongly they carry the cloud along, per surface (0 when standing or not walking)
+uniform float uWindK;        // how strongly they carry the cloud along (0 when standing or not walking)
 uniform float uFold, uFoldScale, uFoldSpeed, uNoiseScale, uNoiseSpeed, uFlow, uHomeK, uDrag, uMaxSpeed;
 ${NOISE}
-${WALLS}
+${WALL}
 void main(){
   vec2 uv = gl_FragCoord.xy / resolution.xy;
   vec4 P = texture2D(texturePosition, uv), V = texture2D(textureVelocity, uv), H = texture2D(tHome, uv);
-  float w = wallOf(H.xyz);
   vec3 p = P.xyz, v = V.xyz;
 
   // where this particle belongs: its place in the cloud
@@ -88,11 +69,10 @@ void main(){
   // behind it the particles drift back. Only the distance along the wall counts for the band (the whole height
   // of the wall beside them); away from the wall it fades over windReach.
   vec3 wd = uWalkerVel / max(length(uWalkerVel), 1e-4);
-  vec3 dw = p - uWalker.xyz, nw = surfNormal(p, w);
-  float across = dot(dw, nw), ahead = dot(dw - nw * across, wd);
+  vec3 dw = p - uWalker.xyz;
+  float across = dot(dw, uN2), ahead = dot(dw - uN2 * across, wd);
   float reach = ahead > 0.0 ? uWind.y * 0.5 : uWind.z;
-  float carry = (w == 0.0 ? uWindK.x : w == 1.0 ? uWindK.y : w == 2.0 ? uWindK.z : uWindK.w)
-              * exp(-ahead * ahead / (reach * reach) - across * across / (uWalker.w * uWalker.w));
+  float carry = uWindK * exp(-ahead * ahead / (reach * reach) - across * across / (uWalker.w * uWalker.w));
   vec3 rest = home + uWalkerVel * carry
                    + snoise3(home * uFoldScale + ft) * fold
                    + snoise3(home * uFoldScale * 2.3 + 11.0 + ft * 1.6) * fold * 0.35;
@@ -104,19 +84,18 @@ void main(){
   v *= exp(-uDrag * uDt);
   float sp = length(v);
   if (sp > uMaxSpeed) v *= uMaxSpeed / sp;
-  vec3 n = surfNormal(p, w);
-  v -= n * dot(v, n);         // move only within the wall
+  v -= uN2 * dot(v, uN2);     // move only within the wall
   gl_FragColor = vec4(v, 0.0);
 }`;
 
 export const posShader = /* glsl */`
 uniform float uDt;
 uniform sampler2D tHome;
-${WALLS}
+${WALL}
 void main(){
   vec2 uv = gl_FragCoord.xy / resolution.xy;
   vec4 P = texture2D(texturePosition, uv), V = texture2D(textureVelocity, uv);
-  gl_FragColor = vec4(onWall(P.xyz + V.xyz * uDt, wallOf(texture2D(tHome, uv).xyz)), P.w);
+  gl_FragColor = vec4(onWall(P.xyz + V.xyz * uDt), P.w);
 }`;
 
 // N = number of categories (sizes the colour array)
@@ -124,13 +103,12 @@ export const pointsVertex = N => /* glsl */`
 uniform sampler2D tPos, tVel, tHome, tNodes;
 uniform float uSize, uPR, uRefDist, uNodes;
 uniform vec2 uFog;
-uniform vec4 uWallAlpha;
+uniform float uAlpha;              // faded out while another screen is viewed straight on
 uniform vec3 uShadow, uLight;      // theme: what shadows sink into, highlight colour
 uniform float uShadowMix, uBoost;
 uniform float uCalm;               // emergency: everything calms down and dims, so the exits stand out
 uniform float uDim;                // seen in a wall mirror: a little dimmer
-uniform float uFoil;               // drawn in the portal's foil ceiling: only the portal's own walls
-${WALLS}
+${WALL}
 uniform vec3 uCatColor[${N}];
 attribute vec2 ref;
 attribute float rnd;
@@ -145,7 +123,6 @@ void main(){
   // materials blend: the further a particle has drifted toward the neighbouring category, the more it takes its colour
   float bl = smoothstep(0.0, 1.0, clamp(dot(P.xyz - A, AB) / max(dot(AB, AB), 1e-4), 0.0, 1.0));
   vec3 base = mix(uCatColor[int(S.b + 0.5)], uCatColor[int(Q.b + 0.5)], bl);
-  float w = wallOf(H.xyz);
   // fake volumetric light: particles flowing toward the light are lighter, others sink toward the background
   vec3 dir = V.xyz / (length(V.xyz) + 1e-4);
   float t = clamp(0.35 + 0.6 * rnd + 0.35 * dot(dir, normalize(vec3(-0.4, 0.7, 0.55))), 0.0, 1.0);
@@ -160,19 +137,11 @@ void main(){
   gl_PointSize = min(uSize * uPR * (0.45 + rnd) * (1.0 + mem * 0.7 + glow * 0.5 + rush * 0.4) * (uRefDist / -mv.z),
                      uSize * uPR * 4.0);                  // close to the camera: grain, not blobs
   float fog = smoothstep(uFog.x, uFog.y, -mv.z);             // far particles fade into the room
-  vAlpha = mix(0.85, 0.4, fog) * uDim * (1.0 - 0.75 * uCalm)
-         * (w == 0.0 ? uWallAlpha.x : w == 1.0 ? uWallAlpha.y : w == 2.0 ? uWallAlpha.z : uWallAlpha.w);
-  // only what lands on a screen is shown: soft cut-off at its edges
-  float outside;
-  if (w < 1.5) outside = max(min(abs(abs(P.z) - uScreen.x), abs(abs(P.z) - uScreen.y)) - uScreen.z,
-                            abs(P.y - (uScreenY.x + uScreenY.y) * 0.5) - (uScreenY.y - uScreenY.x) * 0.5);
-  else if (w == 2.0) outside = max(max(-P.y, P.y - uArch.z), abs(P.z - uArch.x) - uArch.w);
-  else outside = max(abs(P.x) - uEnd.y, abs(P.y - uEnd.z * 0.5) - uEnd.z * 0.5);
-  vAlpha *= 1.0 - smoothstep(0.0, 0.04, outside);   // (a screen has a hard edge)
-  // in a wall mirror (uDim < 1) only the corridor screens are reflected: seen at a grazing angle the portal
-  // and the interactive screen far away would otherwise pile up into a white blur (the reflection isn't
-  // occluded by the curtains). In the portal's foil ceiling only its own LED walls.
-  if (uDim < 1.0 && (uFoil > 0.5 ? w != 2.0 : w > 1.5)) vAlpha = 0.0;
+  vAlpha = mix(0.85, 0.4, fog) * uDim * (1.0 - 0.75 * uCalm) * uAlpha;
+  // only what lands on a TV is shown: the nearest TV (outer or inner of its pair), a hard edge
+  float outside = max(min(abs(abs(P.z) - uScreen.x), abs(abs(P.z) - uScreen.y)) - uScreen.z,
+                      abs(P.y - (uScreenY.x + uScreenY.y) * 0.5) - (uScreenY.y - uScreenY.x) * 0.5);
+  vAlpha *= 1.0 - smoothstep(0.0, 0.04, outside);
   vColor = col;
 }`;
 
