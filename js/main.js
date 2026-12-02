@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CFG, THEMES } from './config.js';
 import { CATEGORIES } from './materials.js';
-import { clamp } from './utils.js';
+import { clamp, setMsg } from './utils.js';
 import { nodes, hands, player } from './state.js';
 import { camera, ROOM, SURF, VIEWS, view, orbit, pick, fitCamera, updateCamera, roomEdges, roomSolids, freeZones } from './scene/room.js';
 import { initWalk, updateWalk, startWalk, requestLock, releaseLock } from './interaction/walk.js';
@@ -22,7 +22,15 @@ import { createTouchCall } from './interaction/touchwall.js';
 // ─── Renderer + camera ──────────────────────────────────────────────────────
 const canvas = document.getElementById('gl');
 // antialiasing only on a headset: MSAA is nearly free on its tiled GPU, and edges shimmer in VR
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: CFG.vr, alpha: true, stencil: true });
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: CFG.vr, alpha: true, stencil: true }); }
+catch { /* no WebGL at all: reported below */ }
+// WebGL 2 is required (float render targets, the material wall's GLSL 3); three would fall back to WebGL 1
+// and every material-wall shader would fail, so stop here with a message instead of a broken page
+if (!renderer?.capabilities.isWebGL2) {
+  setMsg('This demo needs WebGL 2: use a recent Chrome, Edge, Firefox or Safari with hardware acceleration on.');
+  throw new Error('WebGL 2 not available');
+}
 renderer.setPixelRatio(Math.min(CFG.maxPixelRatio, devicePixelRatio));
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.setClearColor(0x000000, 0);

@@ -17,13 +17,14 @@
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js">
 </head>
 <body>
-<canvas id="gl"></canvas>
+<canvas id="gl" aria-label="Data Web: a 3D walk through the A@W corridor, architectural materials as a living particle system"></canvas>
 <canvas id="overlay"></canvas>
 <div id="panel" class="hidden"><div id="stats"></div></div>   <!-- developer stats, I -->
-<div id="msg"></div>
+<div id="msg" role="alert"></div>
 <div id="viewLabel"></div>
 <div id="hint"></div>
 
-<script type="module" src="js/main.js"></script>
+<!-- the module or three.js (CDN) failed to load, e.g. offline: say so instead of a blank page -->
+<script type="module" src="js/main.js" onerror="document.getElementById('msg').textContent = 'The demo could not load its code (offline? three.js comes from cdn.jsdelivr.net). Check the connection and reload.'"></script>
 </body>
 </html>
