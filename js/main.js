@@ -41,6 +41,7 @@ const zones = freeZones();   // the emergency routes, shown on the plan
 const fill = new THREE.HemisphereLight(0xffffff, 0xe8dccb, CFG.ambient);
 const daylight = new THREE.DirectionalLight(0xf2f5ff, CFG.skylightCovered ? 0 : CFG.daylight);   // through the skylight, from above
 daylight.position.set(0.3, 1, 0.15);
+daylight.visible = !CFG.skylightCovered;   // (a dark light still costs every lit pixel)
 scene.add(solids.group, leds.group, zones, fill, daylight);
 edges.visible = false;   // the solid room has real edges; the hairlines are for the open views
 scene.fog = new THREE.Fog(0x141418, 12, 170);
@@ -231,10 +232,12 @@ function lightPool(count, range, spot = false) {
     const l = spot ? new THREE.SpotLight(0xffffff, 0, range * CFG.unitsPerMetre, CFG.ceilingCone, 0.85, 2)
       : new THREE.PointLight(0xffffff, 0, range * CFG.unitsPerMetre, 2);
     l.userData = { key: null, want: 0 };
+    l.visible = false;   // dark (see update)
     scene.add(l);
     if (spot) scene.add(l.target);
     return l;
   });
+  let warm = false;   // draw one frame lit, dark (precompile)
   return {
     // wanted: [{ key, pos, color, intensity, target? }], most important first
     assign(wanted) {
@@ -255,6 +258,20 @@ function lightPool(count, range, spot = false) {
         l.intensity += (l.userData.want - l.intensity) * (1 - Math.exp(-dt * 3));
         if (!l.userData.want && l.intensity < 0.01) { l.intensity = 0; l.userData.key = null; }
       }
+      // A light at intensity 0 still costs every lit pixel (the ceiling lights are off for the whole event:
+      // ~30% of the frame), so the pool is hidden while all of it is dark. All or nothing: the light count
+      // then has only two states, so the materials compile once for each and switching back is free.
+      const on = warm || lights.some(l => l.intensity > 0);
+      warm = false;
+      if (on !== lights[0].visible) for (const l of lights) l.visible = on;
+    },
+    // Prepare the lit variant during loading, so the first time the pool lights up (an emergency) doesn't
+    // stall: compile it in the background, then draw one frame with the (dark) pool present, because the
+    // GPU driver (ANGLE on Metal) only finishes its pipelines on a real draw. Materials keep both variants.
+    precompile() {
+      for (const l of lights) l.visible = true;
+      renderer.compileAsync(scene, camera).then(() => { warm = true; }, () => {});
+      for (const l of lights) l.visible = false;
     },
   };
 }
@@ -594,6 +611,7 @@ function frame() {
   updateStats(now);
 }
 applyTheme(CFG.theme);
+ceilingLight.precompile();
 renderer.setAnimationLoop(frame);   // the page's frames, or the headset's while in VR
 // Offline (sw.js): only on the published https site, so local development never serves stale files
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
