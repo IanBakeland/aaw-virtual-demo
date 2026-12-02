@@ -21,3 +21,4 @@ body[data-theme="dark"] { color: #ece6d3;
 body[data-theme="dark"] #panel { background: rgba(22,22,28,.6); border-color: rgba(255,255,255,.08); }
 body[data-theme="dark"] #hint, body[data-theme="dark"] #viewLabel { color: #9b968a; }
 body[data-theme="dark"] #stats { color: #c9c3b3; }
+body[data-theme="dark"] #msg { color: #e8936b; }   /* the light theme's #a0461c is ~2:1 on noir d'ivoire */
