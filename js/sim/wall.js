@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { CFG } from './config.js';
-import { PHOTOS } from './materials.js';
+import { CFG } from '../config.js';
+import { PHOTOS } from '../materials.js';
 import { wallSim, wallPointsVertex, wallPointsFragment, wallScreenVertex, wallScreenFragment, WALL_TOUCHES } from './shaders.js';
-import { setMsg } from './utils.js';
+import { setMsg } from '../utils.js';
 
 // ─── The material wall: the TouchDesigner particle system ───────────────────
 // A port of AW_materiaalmuur.toe (via its WebGPU version, ThreeToTouchDesigner): a few large clouds of
@@ -21,8 +21,13 @@ const photos = { tex: blank, count: 1 };
 const loaded = (async () => {
   const S = 512, data = new Uint8Array(S * S * 4 * PHOTOS.length);
   const g = new OffscreenCanvas(S, S).getContext('2d', { willReadFrequently: true });
-  for (const [i, p] of PHOTOS.entries()) {
-    const bmp = await createImageBitmap(await (await fetch(p.file)).blob(), { colorSpaceConversion: 'none' });
+  // all fetched and decoded at once (off the main thread), then copied in one by one
+  const bitmaps = await Promise.all(PHOTOS.map(async p => {
+    const res = await fetch(p.file);
+    if (!res.ok) throw new Error(`${p.file}: ${res.status}`);
+    return createImageBitmap(await res.blob(), { colorSpaceConversion: 'none' });
+  }));
+  for (const [i, bmp] of bitmaps.entries()) {
     g.drawImage(bmp, 0, 0, S, S);   // stretched square, as TouchDesigner does
     data.set(g.getImageData(0, 0, S, S).data, i * S * S * 4);
     bmp.close();
@@ -129,7 +134,6 @@ export function createWall(renderer, { w, h, seed, onTouch }) {
 
   let cur = 0, time = 0, restart = true;
   return {
-    image: image.texture,
     // a screen showing part of the image (u0, du: its share across), w × h world units; dim < 1: seen in a mirror
     screen(u0, du, sw, sh, dim = 1) {
       return new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), new THREE.ShaderMaterial({
@@ -170,8 +174,7 @@ export function createWall(renderer, { w, h, seed, onTouch }) {
       renderer.render(imgScene, cam);
       renderer.setRenderTarget(prev);
     },
-    get time() { return time; },
     get touched() { return Math.max(...touches.map(s => s.z)); },   // how strongly a hand is on it (0..1)
-    loaded,
+    loaded,   // resolves when the photos are in (used to measure load time)
   };
 }
