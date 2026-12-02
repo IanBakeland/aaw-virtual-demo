@@ -1,123 +1,184 @@
-# AGENTS.md — working on the Data Web installation demo
+# AGENTS.md: working on the Data Web installation demo
 
-Instructions for any coding agent (Claude Code, Codex, …) working in this folder. The task and milestones live in [plan.md](plan.md); read it first and work through it in order.
+Instructions for any coding agent (Claude Code, Codex, …) or developer working in this folder. What the demo
+is and how it is built: [README.md](README.md). How it should look and behave: [DESIGN.md](DESIGN.md).
+[docs/plan.md](docs/plan.md) is the historical planning log, for context only, not a task list.
 
 ## What this is
 
-A Three.js/WebGL GPU particle prototype for an architectural installation at ARCHITECT@WORK Kortrijk 2027 (student project). Architectural material data becomes a living particle system on **screens in a black corridor (40 m)**: four 85" TVs on the exit wall (Wall 2), a pair side by side in each half, with a mirror opposite each on Wall 1, an LED **portal** across one end and an **interactive screen** across the other (both showing the material wall, a TouchDesigner port); two long white **LED lines** in the floor along the zebra crossing, the entrance side broken at the entrance; the corridor itself is dark (skylight covered, tube lights off). The middle (entrance + emergency exit) and both ends stay free. Simulated in one 3D scene (see README, branch `feature/portal-led-corridor`). Priority: convincing visuals and reliable interaction over technical complexity.
+A Three.js/WebGL GPU particle prototype for an architectural installation at ARCHITECT@WORK Kortrijk 2027
+(student project). Architectural material data becomes a living particle system on **screens in a black
+corridor (40 m)**:
+- four 85" TVs on the exit wall (Wall 2), a pair side by side in each half, with a mirror opposite each on Wall 1;
+- an LED **portal** in the hall beyond one end, and an **interactive screen** (touch wall) in the hall beyond the
+  other. Both show the *material wall*, a TouchDesigner port;
+- two long white **LED lines** in the floor along the zebra crossing, broken at the entrance.
 
-## Run
+The corridor itself is dark (skylight covered, tube lights off). The middle (entrance + emergency exit) and
+both ends stay free. It is all one 3D scene; you walk through it on a laptop or in VR.
+
+**Priority:** convincing visuals and reliable interaction over technical complexity.
+
+## Run and check
 
 ```sh
-python3 -m http.server 8000
+python3 -m http.server 8000        # then open http://localhost:8000 (ES modules don't load from file://)
+node tools/check.mjs               # static: modules parse, imports resolve, material data complete (seconds)
+node tools/smoke.mjs               # real Chrome, real input: walk, touch, keys, views, resize, failure paths
 ```
 
-Open `http://localhost:8000` (ES modules don't load from `file://`). `?n=256` for slower machines (default `n=448` → ~200k particles).
-Live tuning from the console: `dataWeb.uniforms.uFlow.value = 1`, `dataWeb.CFG`.
+`?n=256` for slower machines (default `n=368` → ≈135k corridor particles); `?wn=` for the material wall
+(default 400 → 160k per wall); `?vr` to try the VR profile on a laptop.
+Live tuning from the console: `dataWeb.uniforms.uFlow.value = 1`, `dataWeb.CFG`, `dataWeb.fps`.
 
 ## Hard constraints
 
-- **Stack is fixed**: plain ES modules, `three@0.160.0` via the importmap in `index.html`, `GPUComputationRenderer`, Web Audio, WebXR through three's own `renderer.xr`. No npm, no bundler, no framework, no backend, no WebGPU, no other engine.
+- **The stack is fixed:** plain ES modules, `three@0.160.0` via the importmap in `index.html` (and
+  `ledwall.html`, which must stay identical), `GPUComputationRenderer`, Web Audio, and WebXR through three's
+  own `renderer.xr`. No npm, no bundler, no framework, no backend, no WebGPU, no other engine. `tools/` may use
+  Node's standard library only.
 - **Never** replace the GPU simulation with DOM elements, CSS animations or CPU per-particle loops.
-- **Mouse must always work** without sound. Audio blocked or a GPU feature missing → short message in `#msg`, everything else keeps running.
-- **Don't remove existing features** (sound, collective memory, the material wall) unless they're replaced by something that does the same job. Understand first. (Hand tracking, the controls panel, the corridor-screen reveal, the portal card, the portal building itself, the echo, and the touch wall's cards and filters were removed on request.)
-- **The material wall** (`wall.js`) is a port of the TouchDesigner project `AW_materiaalmuur.toe` (via its WebGPU version in `../ArchitectAtWork/ThreeToTouchDesigner`): keep its shader maths, names, salts and `CFG.td` defaults the same as there; port changes there the same way.
-- **Data honesty**: only placeholder content, clearly marked as placeholder. (Exception: the material wall's product photos, from the client's TouchDesigner project: show only the photos, never the exhibitor names or claims about them.) Never invent real exhibitors, products, partnerships, certifications or sustainability claims. Only show fields that exist in the data.
-- **No physical-world claims**: the floor is plain matte concrete (no reflection), the walls are hung with black curtains; nothing is projected on them and nothing is sensed there.
-- Out of scope: projector calibration, foot tracking, LiDAR, multi-PC setups.
+- **The mouse must always work without sound.** If audio is blocked or a GPU feature is missing, show a short
+  message in `#msg` (`setMsg`) and keep everything else running.
+- **Don't remove existing features** (sound, collective memory, the material wall, emergency mode, VR) unless
+  they're replaced by something that does the same job. Understand first.
+  - Removed on request: hand tracking by webcam, the controls panel, the corridor-screen reveal, the portal
+    card, the portal building, the echo, the touch wall's cards and filters.
+  - Collective memory currently never fills (see README, known issues): keep it, don't delete it as dead code.
+- **The material wall** (`js/sim/wall.js` + its GLSL in `shaders.js`) is a port of the TouchDesigner project
+  `AW_materiaalmuur.toe` (via its WebGPU version in `../ArchitectAtWork/ThreeToTouchDesigner`). Keep its shader
+  maths, names, salts and `CFG.td` defaults the same as there, and port changes there the same way.
+- **Data honesty:** placeholder content only, clearly marked as placeholder.
+  - Exception: the material wall's product photos, from the client's TouchDesigner project. Show only the
+    photos, never the exhibitor names or claims about them.
+  - Never invent real exhibitors, products, partnerships, certifications or sustainability claims. Only show
+    fields that exist in the data.
+- **No physical-world claims:** the floor is plain matte concrete (no reflection) and the walls are hung with
+  black curtains. Nothing is projected on them and nothing is sensed there.
+- **Never commit** `quest-app/android.keystore`, `quest-app/keystore.env` (signing secrets, gitignored) or
+  `.claude/` local settings.
+- **Out of scope:** projector calibration, foot tracking, LiDAR, multi-PC setups.
+
+## Architecture in one paragraph
+
+`js/main.js` builds the scene from factory modules, routes input to the hands and runs `frame()`:
+move (walk/VR) → lights → camera → hands → touch call → simulations (`web.update`, `updateWalls`, with
+`renderer.xr` off) → render (room, then the hand pass) → sound → hint/overlay → stats. Each module exports a
+`createX(...)` that returns an object with `update()`. Shared mutable state (`player`, `hands`, `nodes`) lives
+in `state.js`, every tuning number in `CFG` (`config.js`), and all material content in `materials.js`.
+`window.dataWeb` is the only global: it's the debug handle, used by `ledwall.js` and the tests, so keep its
+fields (`CFG, uniforms, gpu, player, leds, scene, renderer, camera, fps, touchWall, portalWall`).
 
 ## File map
 
 ```
-index.html        markup only (importmap, canvases, stats panel, hint)
-css/style.css     all styles
-js/main.js        entry: renderer, scene, GPU sim setup, interaction, material walls on their screens, overlay, UI, main loop
-js/room.js        room: curtained walls, screens + mirrors, portal, skylight roof, zebra crossings, surfacePoint, pick, views + camera, edges, free zones
-js/walk.js        first-person walking: keys, pointer lock, mouse look, collision areas
-js/xr.js          VR (WebXR, Quest Browser): headset camera, hand rays + pinch, fingertips, teleport
-js/wall.js        the material wall (TouchDesigner port): its own sim (one MRT pass), its image, touch slots; on the interactive screen + portal
-photos/           the material wall's product photos (512 px)
-js/touchwall.js   the call to touch on the interactive screen, in front of whoever stands within 3 m
-quest-mirror.sh   live view of the Quest wearer's eye on the Mac, over USB or Wi-Fi (adb + ffplay)
-manifest.webmanifest, sw.js, icons/   the installable Quest app: name + icon, offline cache (https only)
-quest-app/        Quest app (APK) via Meta's Bubblewrap: build.sh, twa-manifest.json; keystore stays local
-js/hand.js        procedural first-person hand, own scene, drawn in a second pass
-js/surfaces.js    procedural PBR textures (plaster, ceiling panels, polished concrete) + world-space box UVs
-js/materials.js   ALL material content + per-category params (colour, portal blocks, sound) — the only place data lives
-js/leds.js        white LED lines in the floor along the zebra crossing (broken at the entrance): real light, mirror reflections
-js/halls.js       the two exhibition halls at the ends: stands, bars, seminar room, daylight baked into vertex colours
-js/ledwall.js     ledwall.html: the demo's particles filmed onto simulated LED walls at a chosen pixel pitch (not part of the playable demo)
-js/config.js      CFG: every tuning value (counts, forces, radii, budgets)
-js/shaders.js     all GLSL: velShader, posShader, points vertex/fragment (+ lines)
-js/sound.js       Web Audio ambience (optional)
-js/state.js       shared mutable state (view, nodes, hands)
-js/utils.js       seeded rand/gauss, clamp, setMsg
+index.html            markup only: importmap, canvases, #msg, view label, hint
+ledwall.html          experiment page (LED pixel pitch), not part of the demo; imports main.js
+css/style.css         all styles
+js/main.js            entry: renderer, scene assembly, material walls on their screens, input → hands, keys,
+                      views, emergency, theme, overlay, frame loop
+js/config.js          CFG (every tuning value, VR profile) + THEMES
+js/materials.js       ALL material content: LC palette, categories (colour, bell), placeholder items, PHOTOS
+js/state.js           shared state: player, hands, nodes
+js/utils.js           seeded rand/gauss, mulberry32, clamp, setMsg
+js/sound.js           Web Audio ambience and bells (optional, N)
+js/sim/web.js         corridor TVs: material layout, GPU sim, points + mirror copy, collective memory
+js/sim/wall.js        the material wall (TouchDesigner port): own MRT sim, its image, touch slots
+js/sim/shaders.js     all GLSL (/* glsl */ template strings)
+js/scene/room.js      corridor geometry, screens, mirrors, portal, surfacePoint, pick/pickRay, VIEWS + camera, free zones
+js/scene/surfaces.js  procedural PBR textures + world-space box UVs
+js/scene/halls.js     the two exhibition halls (floor plan, light baked into vertex colours)
+js/scene/leds.js      the LED lines in the floor: real light, mirror reflections
+js/scene/lights.js    fill, daylight, ceiling light pool (hidden while dark), screen area lights, portal, bounce
+js/interaction/walk.js       first-person walking: keys, pointer lock, mouse look, collision
+js/interaction/xr.js         VR (WebXR, Quest Browser): headset camera, hand rays + pinch, fingertips, controllers, teleport
+js/interaction/hand.js       procedural first-person hand, drawn in a second pass
+js/interaction/touchwall.js  the call to touch on the interactive screen, for whoever stands within 3 m
+js/experiments/ledwall.js    script of ledwall.html
+photos/               the material wall's 20 product photos (512 px)
+manifest.webmanifest, sw.js, icons/   installable app, offline cache (https only)
+quest-app/            Quest app (APK) via Meta's Bubblewrap; keystore stays local
+quest-mirror.sh       the Quest wearer's view on the Mac (adb + ffplay); keep it at the root (a Desktop shortcut points here)
+tools/check.mjs       static checks · tools/smoke.mjs  browser smoke test
+docs/                 plan.md (historical log), refactor-2026-12.md (audit + measurements)
 ```
 
 ## Conventions (match the existing code)
 
-- Compact, readable JS; section headers as `// ─── Name ───────…`; short comments that explain *why*.
-- Tuning numbers go in `CFG` (`config.js`), not inline. Material text/params go in `materials.js`, never in other files.
-- GLSL lives in `shaders.js` as template strings with `/* glsl */`. Per-material uniform array sizes are injected via template (`pointsVertex(N)`); keep uniform arrays small (7 categories, ~33 materials).
-- Deterministic layout: use `rand`/`gauss` from `utils.js` (seeded), not `Math.random`, for anything spatial.
-- Shared state goes through `state.js`; avoid new globals beyond `window.dataWeb` (debug handle).
-- Prefer extending existing functions (`updateHands`, `updateMemory`, `drawOverlay`, `updateWalls`) over parallel systems. New file only when a concern is clearly separate (e.g. `room.js`).
-- Per-particle data: positions/velocities in GPU textures; static per-particle info in `DataTexture`s (`tHome`, planned `tMeta`). Read them in both sim and render shaders.
-- Anything with `localStorage`: wrap in try/catch, must work without it.
+- Compact, readable JS. Section headers look like `// ─── Name ───────…`. Short comments explain *why*.
+- Tuning numbers go in `CFG` (`config.js`), not inline. Material text and parameters go in `materials.js`,
+  never in other files. Colours go in `LC`/`THEMES`.
+- GLSL lives in `js/sim/shaders.js` as template strings marked `/* glsl */`. Per-material array sizes are
+  injected via the template (`pointsVertex(N)`). Keep uniform arrays small (7 categories); per-spot data goes
+  in a `DataTexture` (`tNodes`).
+- Deterministic layout: use `rand`/`gauss` from `utils.js` (seeded) for anything spatial, never `Math.random`.
+- Shared state goes through `state.js`. Avoid new globals beyond `window.dataWeb`.
+- Prefer extending what exists (`updateHands`, `web.update`, `lights.update`, `updateWalls`, `drawOverlay`)
+  over parallel systems. Add a new file only for a clearly separate concern, in the folder it belongs to:
+  `sim/`, `scene/`, `interaction/`.
+- Anything with `localStorage` must be wrapped in try/catch and work without it.
 
-## Visual direction
+## Visual direction (details: DESIGN.md)
 
-- **Colours:** Les Couleurs Le Corbusier (`LC` in materials.js), one colour per category per theme. Themes in `THEMES` (config.js): dark = noir d'ivoire (default), light = blanc ivoire; `T` toggles. No bloom/glow.
-- Identity per category through **shape, density, motion, connections and sprite**, not just colour (see plan §4).
-- The three surfaces must read as one continuous space; surfaces themselves near-invisible, particles define them.
-- Must look good idle. No emoji, no decorative UI, no heavy glow/bloom or gradient soup, no long explanatory text. Labels small and purposeful.
-- Presentation mode by default; stats/debug only behind `D`.
+- **Colours:** Les Couleurs Le Corbusier (`LC`), one colour per category per theme. Dark (noir d'ivoire) is
+  the default and **T** toggles. No bloom or glow.
+- Give each category its identity through shape, density, motion, connections and sound, not colour alone.
+- Surfaces stay near-invisible: the particles define the space.
+- It must look good idle. No emoji, no decorative UI, no gradient soup, no long explanatory text. Labels are
+  small and purposeful.
+- Presentation mode is the default. Stats and debug only appear behind **I**.
 
 ## Performance rules
 
-- Measure before and after any visual change: fps from the stats panel (`I`) at default and `?n=256`. Write the numbers in your summary.
-- Target ≥ 50 fps on a laptop at default. If lower: reduce `CFG.size`, line budget or sprite size before cutting features.
-- No post-processing passes (bloom etc.) unless measured and clearly worth it. Lines via one `LineSegments` reading `tPos`, budget in `CFG`.
-- Keep `dt` clamping in the main loop; check for NaN/explosions after several minutes idle.
+- Measure before and after any visual change: fps per view at default and at `?n=256`. Write the numbers in
+  your summary. The stats panel (**I**) is smoothed and noisy: count frames over a few seconds instead (see
+  `docs/refactor-2026-12.md`).
+- Target ≥ 50 fps on a laptop at default. The frame cost is lit pixels × lights, not particle count: every
+  light in the scene costs every lit pixel *even at intensity 0*, so hide lights that are dark
+  (`visible = false`) and budget them (`ledLightEvery`, `screenLight`, `ceilingLights`). After that come
+  `CFG.maxPixelRatio`, then `CFG.size`, before cutting features.
+- Changing the number of visible lights recompiles every lit material. If a light set switches at runtime,
+  precompile it (see `lightPool.precompile` in `lights.js`).
+- No post-processing passes unless measured and clearly worth it.
+- Keep the `dt` clamping in the main loop. Check for NaN/explosions after several minutes idle.
 
 ## How to verify (required before saying something works)
 
-Use the built-in browser on `http://localhost:8000`:
+1. `node tools/check.mjs`: must pass.
+2. `node tools/smoke.mjs` (with the server running): must pass. It covers loading, walking, the touch wall
+   (walking and straight on), keys, views, resize and the failure paths.
+3. In the browser on `http://localhost:8000`, look at what you changed: a screenshot of the default
+   composition, then the feature with real mouse and keys, in both themes if visual, and the console.
+4. Fps per view (see above), and after a few minutes idle.
+5. VR changes: a simulated XR session at least; say so if not tried on a Quest.
 
-1. Page loads; read console messages — no errors.
-2. Screenshot the default composition; check all three surfaces and the flow.
-3. Exercise the feature you touched with real mouse input (move, click, keys).
-4. Camera-denied path: deny the prompt, or stub `navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('denied','NotAllowedError'))` then press `C` — message appears, mouse still works.
-5. Resize the window (narrow + wide).
-6. Note fps.
-
-Never claim a feature works without having done this. If something could not be tested (e.g. real pointer lock without a real click), say so explicitly.
+Never claim a feature works without having done this. If something couldn't be tested (real pointer lock
+needs a real click; VR fps needs the headset), say so explicitly.
 
 ## Controls (keep in sync with README)
 
 | Input | Action |
 |---|---|
 | click | walking: step in (pointer lock) · Esc releases |
-| W A S D / arrows, Shift, Space | walk, run, jump (walking past the corridor screens carries their particles along with you, strongly) |
-| mouse move | walking: look (hand points at the view's centre) · only the touch wall answers the hand |
+| W A S D / arrows, Shift, Space | walk, run, jump (walking past the TVs sweeps their particles along) |
+| mouse move | walking: look (the hand points at the view's centre) · right-drag where pointer lock is refused |
 | press within 3 m | interactive screen (touch wall): the material under the hand gathers into a product formation; let go: it dissolves · nothing from afar |
 | portal | no interaction, only the particle system |
-| E | emergency mode: white light, sound off |
-| Tab / arrows, Enter | cycle / select materials by keyboard |
-| I | stats panel + hand reach rings |
-| R | reset memory, connections, selection |
+| V | view: walk, overview, portal, screen half 1, screen half 2, interactive screen, plan (free zones) |
+| touchpad 2 fingers / wheel | other views: swipe turns the camera, pinch zooms |
+| 0 | walking: back to the entrance · other views: reset camera |
+| E | emergency mode: white light, screens dimmed, sound off |
 | N | sound on/off |
 | T | dark / light theme |
-| V | view: walk, overview, portal, screen half 1, screen half 2, interactive screen, plan (free zones) |
-| touchpad 2 fingers | swipe: turn camera · pinch: zoom |
-| 0 | walking: back to the entrance · other views: reset camera |
+| I | stats panel + hand reach rings |
+| R | reset collective memory |
 | VR: point + pinch | press (only on the touch wall) · pinch on the floor and let go: step there |
 | VR: fingertip on the interactive screen, or point + reach out within 3 m | touch: the material gathers under it |
 | VR controllers | shown as hands · trigger (or grip) = press, also on the touch wall within 3 m · left stick walks (click in: run) · right stick turns smoothly |
 
-## Definition of done (per milestone)
+## Definition of done
 
-- Feature works in the browser per the checklist above, console clean, fps noted.
-- `CFG` / `materials.js` hold any new tunables/data.
-- `README.md` controls and file map updated if they changed.
-- Milestone box ticked in `plan.md`, with a one-line note of anything left or unverified.
+- The feature works in the browser per the checklist above, the console is clean, fps is noted.
+- `CFG` / `materials.js` hold any new tunables and data.
+- README (controls, structure) and this file are updated if they changed.
+- Small, conventional commits (`feat:`, `fix:`, `perf:`, `refactor:`, `docs:`, `test:`), each one verified.
