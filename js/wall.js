@@ -134,7 +134,6 @@ export function createWall(renderer, { w, h, seed, onTouch }) {
 
   let cur = 0, time = 0, restart = true;
   return {
-    image: image.texture,
     // a screen showing part of the image (u0, du: its share across), w × h world units; dim < 1: seen in a mirror
     screen(u0, du, sw, sh, dim = 1) {
       return new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), new THREE.ShaderMaterial({
@@ -175,8 +174,7 @@ export function createWall(renderer, { w, h, seed, onTouch }) {
       renderer.render(imgScene, cam);
       renderer.setRenderTarget(prev);
     },
-    get time() { return time; },
     get touched() { return Math.max(...touches.map(s => s.z)); },   // how strongly a hand is on it (0..1)
-    loaded,
+    loaded,   // resolves when the photos are in (used to measure load time)
   };
 }

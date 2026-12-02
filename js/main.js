@@ -57,9 +57,9 @@ const walking = () => !!VIEWS[view.i].walk;
 CATEGORIES.forEach(c => { c.col = new THREE.Color(); });   // set per theme in applyTheme
 function addCluster(surf, ci, cu, b0, h) {   // all materials of category ci around spot cu on a screen from b0, h high
   const cv = b0 + h * (0.5 + (rand() - 0.5) * 0.3), sc = Math.min(1, 2 * h / ROOM.H);   // smaller clouds on a small screen (a TV)
-  CATEGORIES[ci].items.forEach(([name, desc]) => {
+  CATEGORIES[ci].items.forEach(() => {
     const a = cu + gauss() * 0.45 * sc, b = cv + gauss() * 0.55 * h / ROOM.H;
-    nodes.push({ name, desc, cat: ci, surf, a, b, pos: surfacePoint(surf, a, b), mem: 0, heat: 0, opens: 0,
+    nodes.push({ cat: ci, surf, a, b, pos: surfacePoint(surf, a, b), mem: 0, heat: 0,
       sigma: (0.35 + rand() * 0.35) * sc });
   });
 }
@@ -174,15 +174,13 @@ scene.add(points);
 // ─── Mirrors ────────────────────────────────────────────────────────────────
 // The floor is plain matte concrete: no reflection. The mirrors on Wall 1, opposite the screens: the
 // particles mirrored across Wall 1, drawn where its mirrors are (stencil 2). (The portal's foil: below.)
-for (const [ref, axis, at, dim, foil] of [[2, 'x', -2 * ROOM.halfW, CFG.mirrorDim, 0]]) {
-  const m = new THREE.Points(geo, new THREE.ShaderMaterial({ ...pointsParams,
-    uniforms: { ...pointsMat.uniforms, uDim: { value: dim }, uFoil: { value: foil } },
-    stencilWrite: true, stencilRef: ref, stencilFunc: THREE.EqualStencilFunc }));
-  m.scale[axis] = -1; m.position[axis] = at;
-  m.frustumCulled = false;
-  m.renderOrder = 1;
-  scene.add(m);
-}
+const mirrored = new THREE.Points(geo, new THREE.ShaderMaterial({ ...pointsParams,
+  uniforms: { ...pointsMat.uniforms, uDim: { value: CFG.mirrorDim } },
+  stencilWrite: true, stencilRef: 2, stencilFunc: THREE.EqualStencilFunc }));
+mirrored.scale.x = -1; mirrored.position.x = -2 * ROOM.halfW;
+mirrored.frustumCulled = false;
+mirrored.renderOrder = 1;
+scene.add(mirrored);
 
 // ─── The material wall (wall.js) on the interactive screen and the portal ───
 // The TouchDesigner particle system. The interactive screen shows its own wall (7 × 3 m) and is touched; the
@@ -390,11 +388,13 @@ function updateMemory(dt) {
     n.heat = clamp(n.heat + (near ? 2 : -0.7) * dt, 0, 1);
     n.mem = Math.min(1, n.mem + n.heat * CFG.memoryRate * dt);
   }
+  let changed = false;
   nodes.forEach((n, i) => {
+    changed ||= nodeData[i * 4] !== n.mem || nodeData[i * 4 + 1] !== n.heat;
     nodeData[i * 4] = n.mem;
     nodeData[i * 4 + 1] = n.heat;
   });
-  nodeTex.needsUpdate = true;
+  if (changed) nodeTex.needsUpdate = true;   // (a texture upload per frame otherwise)
 }
 
 // ─── Light from the screens and the portal, and off the floor ───────────────
@@ -404,18 +404,17 @@ function updateMemory(dt) {
 // lifting the curtains and the ceiling a little.
 RectAreaLightUniformsLib.init();
 const screenLights = [], avgCol = new THREE.Color();
-function screenLight(x, y, z, w, h, lookZ, wall, station = null) {
+function screenLight(x, y, z, w, h, lookZ) {
   if (!CFG.screenLight) return;   // VR: too heavy per pixel on a headset
   const l = new THREE.RectAreaLight(0xffffff, CFG.screenLight, w, h);
   l.position.set(x, y, z);
   l.lookAt(0, y, lookZ);
-  l.userData = { wall, station };
   scene.add(l);
   screenLights.push(l);
 }
-for (const st of ROOM.stations) for (const [side, wall] of [[1, SURF.wall2]])
-  screenLight(side * (ROOM.halfW - 0.02), ROOM.screen.y + ROOM.screen.h / 2, st.z, ROOM.screen.w, ROOM.screen.h, st.z, wall, st);
-screenLight(0, ROOM.endH / 2, ROOM.zEnd - 0.02, ROOM.endW, ROOM.endH, 0, SURF.endNear);
+for (const st of ROOM.stations)   // the TVs on Wall 2, then the interactive screen
+  screenLight(ROOM.halfW - 0.02, ROOM.screen.y + ROOM.screen.h / 2, st.z, ROOM.screen.w, ROOM.screen.h, st.z);
+screenLight(0, ROOM.endH / 2, ROOM.zEnd - 0.02, ROOM.endW, ROOM.endH, 0);
 const portalLight = new THREE.PointLight(0xffffff, CFG.portalLight, CFG.portalRange * CFG.unitsPerMetre, 2);
 portalLight.position.set(0, ROOM.arch.h * 0.6, ROOM.arch.z);
 const bounce = new THREE.HemisphereLight(0x000000, 0xffffff, CFG.bounce);
@@ -473,14 +472,10 @@ function toScreen(v) {
 }
 function drawOverlay() {
   octx.clearRect(0, 0, innerWidth, innerHeight);
-  octx.textBaseline = 'alphabetic';
   if (walking() && player.locked) {   // where you look (and point)
     octx.fillStyle = `rgba(${THEMES[CFG.theme].ink},.7)`;
     octx.beginPath(); octx.arc(innerWidth / 2, innerHeight / 2, 2, 0, Math.PI * 2); octx.fill();
   }
-  octx.font = '600 11px ui-sans-serif, -apple-system, Helvetica, Arial, sans-serif';
-  octx.textAlign = 'center';
-  octx.textAlign = 'start';
   for (const h of hands) {
     if (!h.active) continue;
     const [x, y] = toScreen(h.pos);
@@ -491,7 +486,6 @@ function drawOverlay() {
     octx.arc(x, y, (debug ? Math.abs(xr - x) : 10 + (1 - h.pinch) * 8), 0, Math.PI * 2);
     octx.stroke();
   }
-
 }
 
 // ─── UI ─────────────────────────────────────────────────────────────────────
