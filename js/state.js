@@ -3,11 +3,12 @@ import * as THREE from 'three';
 // Shared, mutable state read by several modules.
 export const nodes = [];                 // one per material, built in main.js
 
-// The visitor's hands: the mouse is hand 0; in VR (xr.js) the left and right hand
+// The visitor's hands: the mouse is hand 0; in VR (xr.js) the left and right hand. Only the touch wall
+// answers a hand (main.js: aimHand), so active means: on the touch wall.
 export const hands = [0, 1].map(() => ({
   active: false, pos: new THREE.Vector3(), target: new THREE.Vector3(), vel: new THREE.Vector3(),
-  pinch: 0, pinchT: 0,
-  open: false, node: null, cardX: 0, cardY: 0, anchorX: 0, anchorY: 0,
+  pinch: 0, pinchT: 0,       // pressing: eased, wanted (0..1)
+  touching: false, poking: false,   // VR: fingertip on the wall, reaching out at it (with a little hysteresis)
 }));
 
 // The visitor walking through the space (walk.js moves it, room.js puts the camera there)

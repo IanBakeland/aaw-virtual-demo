@@ -11,7 +11,7 @@ import { plaster, panels, concrete, boxWorldUV } from './surfaces.js';
 // middle the entrance (Wall 1) and the emergency exit opposite it (Wall 2, behind a strip curtain) stay
 // free, and so do both corridor ends.
 // Each flat surface: origin o, in-surface axes u (along) and v (up / across), normal n into the room,
-// so a point on it is o + u·a + v·b + n·d. The portal has two walls: it has its own point(a, b).
+// so a point on it is o + u·a + v·b + n·d. The portal has two walls: it has its own ray test (hitArch).
 const k = CFG.unitsPerMetre;
 export const ROOM = {
   W: CFG.wallL * k, H: CFG.wallH * k, G: CFG.gap * k,   // wall length, wall height, distance between the walls
@@ -32,15 +32,9 @@ ROOM.stations = [[-1, 1], [-1, -1], [1, -1], [1, 1]].map(([s, o]) => {   // half
   return { z, a0: z + ROOM.front - ROOM.screen.w / 2, a1: z + ROOM.front + ROOM.screen.w / 2,
     b0: ROOM.screen.y, b1: ROOM.screen.y + ROOM.screen.h };
 });
-// The portal (ROOM.arch, named after its first shape): a box tunnel across the corridor's end. Its LED
-// surface runs up the left wall and, past the foil ceiling, down the right one: a = distance along that
-// profile (0 at the left foot), b = depth (0 at the corridor side). R = half the inside width, h = height.
+// The portal (ROOM.arch, named after its first shape): a box tunnel in the hall beyond the corridor's far
+// end, LED walls left and right. R = half the inside width, h = height, D = depth, z = its centre.
 ROOM.arch = { z: -(CFG.wallL / 2 + CFG.portalGap) * k, R: CFG.portalW / 2 * k, h: CFG.portalH * k, D: CFG.portalDepth * k, frame: CFG.portalFrame * k };
-ROOM.arch.L = 2 * ROOM.arch.h;   // length of the profile
-export function archPoint(s, z, out = new THREE.Vector3(), r = ROOM.arch.R) {
-  const { h } = ROOM.arch;
-  return s < h ? out.set(-r, s, z) : out.set(r, 2 * h - s, z);
-}
 
 // contains(p): whether a point on the surface's plane is actually on a screen (for picking)
 const surface = (o, u, v, n, contains) => ({ o, u, v, n, contains, plane: new THREE.Plane().setFromNormalAndCoplanarPoint(n, o) });
@@ -49,15 +43,13 @@ const onScreen = p => ROOM.stations.some(st => Math.abs(p.z - st.z) <= ROOM.scre
 export const SURF = {
   wall1: surface(new THREE.Vector3(-ROOM.halfW, 0, back), along, up, new THREE.Vector3(1, 0, 0), () => false),   // only mirrors: nothing to touch
   wall2: surface(new THREE.Vector3(ROOM.halfW, 0, back), along, up, new THREE.Vector3(-1, 0, 0), onScreen),
-  // the portal: reacts to people walking through it (main.js) and, like the interactive screen, to the hand
-  arch: { o: new THREE.Vector3(0, 0, ROOM.arch.z), n: new THREE.Vector3(0, 0, 1),
-    point: (a, b, d, out) => archPoint(a, ROOM.arch.z + ROOM.arch.D / 2 - b, out, ROOM.arch.R - d), intersect: hitArch },
+  // the portal's LED walls: no interaction, but a ray stops on them (they're solid)
+  arch: { o: new THREE.Vector3(0, 0, ROOM.arch.z), n: new THREE.Vector3(0, 0, 1), intersect: hitArch },
   endNear: surface(new THREE.Vector3(-ROOM.endW / 2, 0, ROOM.zEnd), across, up, new THREE.Vector3(0, 0, -1),
     p => Math.abs(p.x) <= ROOM.endW / 2 && p.y <= ROOM.endH),
 };
 
 export function surfacePoint(s, a, b, d = 0, out = new THREE.Vector3()) {
-  if (s.point) return s.point(a, b, d, out);
   return out.copy(s.o).addScaledVector(s.u, a).addScaledVector(s.v, b).addScaledVector(s.n, d);
 }
 
