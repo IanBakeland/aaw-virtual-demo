@@ -21,8 +21,13 @@ const photos = { tex: blank, count: 1 };
 const loaded = (async () => {
   const S = 512, data = new Uint8Array(S * S * 4 * PHOTOS.length);
   const g = new OffscreenCanvas(S, S).getContext('2d', { willReadFrequently: true });
-  for (const [i, p] of PHOTOS.entries()) {
-    const bmp = await createImageBitmap(await (await fetch(p.file)).blob(), { colorSpaceConversion: 'none' });
+  // all fetched and decoded at once (off the main thread), then copied in one by one
+  const bitmaps = await Promise.all(PHOTOS.map(async p => {
+    const res = await fetch(p.file);
+    if (!res.ok) throw new Error(`${p.file}: ${res.status}`);
+    return createImageBitmap(await res.blob(), { colorSpaceConversion: 'none' });
+  }));
+  for (const [i, bmp] of bitmaps.entries()) {
     g.drawImage(bmp, 0, 0, S, S);   // stretched square, as TouchDesigner does
     data.set(g.getImageData(0, 0, S, S).data, i * S * S * 4);
     bmp.close();
