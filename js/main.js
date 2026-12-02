@@ -185,7 +185,7 @@ scene.add(mirrored);
 // the left wall's entrance past the far end and back along the right one, so the forms flow round from one
 // wall onto the other. Its foil ceiling shows both mirrored (stencil 3), so the tunnel looks twice as high.
 const touchWall = createWall(renderer, { w: CFG.endWallW, h: CFG.endWallH, seed: CFG.td.seed,
-  onTouch: (photo, p) => chime(photo.group, new THREE.Vector3(-p.x, p.y + CFG.endWallH / 2, 0).multiplyScalar(CFG.unitsPerMetre).setZ(ROOM.zEnd), 0.6) });
+  onTouch: (photo, p) => chime(photo.cat, new THREE.Vector3(-p.x, p.y + CFG.endWallH / 2, 0).multiplyScalar(CFG.unitsPerMetre).setZ(ROOM.zEnd), 0.6) });
 const portalWall = createWall(renderer, { w: 2 * CFG.portalDepth, h: CFG.portalH, seed: CFG.portalSeed });
 const wallScreens = [touchWall.screen(0, 1, ROOM.endW, ROOM.endH)];
 wallScreens[0].rotation.y = Math.PI;   // facing into the room
