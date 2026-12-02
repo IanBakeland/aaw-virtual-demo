@@ -1,5 +1,10 @@
 # Plan — Data Web → A@W Kortrijk 2027 installation demo
 
+> **Historical planning log (kept as a record of the process).** This was the working plan from 2026-10-29 to
+> 2026-11-30: the concept changes, milestones and what was tested when. Much of it is superseded (the mirror
+> floor, projection, material DNA, cards). What the demo *is* today is in the [README](../README.md); how to work
+> on it is in [AGENTS.md](../AGENTS.md); the December 2026 refactor is in [refactor-2026-12.md](refactor-2026-12.md).
+
 Goal: turn the existing *Data Web · A@W arrival* prototype into one convincing, interactive demo in which
 architectural material data becomes a living particle system on **two identical material walls that face each other across a mirror floor**.
 
@@ -11,7 +16,7 @@ architectural material data becomes a living particle system on **two identical 
 >
 > **Portal touchable (2026-11-13):** the hand works on the portal's inside as it did on the monumental wall: `pick()` hits the arch (`hitArch` in room.js, inside faces only), pressing gathers the particles (tight swarm), clicking a material opens its card and the portal builds itself out of it. Verified: syntax + ray/arch self-check in Node. Walking up no longer builds it (`archNear` removed): only a material chosen on it or on the interactive screen does, while the card is held + `archEcho` s. Not verified in the browser (extension not connected): visuals, fps, real mouse input.
 
-Working rules for whoever implements this: see [AGENTS.md](AGENTS.md).
+Working rules for whoever implements this: see [AGENTS.md](../AGENTS.md).
 
 ---
 
