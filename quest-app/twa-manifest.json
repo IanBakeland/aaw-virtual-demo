@@ -15,19 +15,19 @@
   "enableNotifications": true,
   "enableMicrophone": false,
   "enableXRScene": false,
-  "startUrl": "/data-web-aaw/",
-  "iconUrl": "https://ianbakeland.com/data-web-aaw/icons/icon-512.png",
-  "maskableIconUrl": "https://ianbakeland.com/data-web-aaw/icons/icon-512.png",
+  "startUrl": "/aaw-virtual-demo/",
+  "iconUrl": "https://ianbakeland.com/aaw-virtual-demo/icons/icon-512.png",
+  "maskableIconUrl": "https://ianbakeland.com/aaw-virtual-demo/icons/icon-512.png",
   "splashScreenFadeOutDuration": 300,
   "signingKey": {
     "path": "./android.keystore",
     "alias": "android"
   },
-  "appVersionName": "1.1.0",
-  "appVersionCode": 2,
+  "appVersionName": "1.2.0",
+  "appVersionCode": 3,
   "shortcuts": [],
   "generatorApp": "unknown",
-  "webManifestUrl": "https://ianbakeland.com/data-web-aaw/manifest.webmanifest",
+  "webManifestUrl": "https://ianbakeland.com/aaw-virtual-demo/manifest.webmanifest",
   "fallbackType": "customtabs",
   "features": {},
   "alphaDependencies": {
@@ -37,7 +37,7 @@
   "isChromeOSOnly": false,
   "isMetaQuest": true,
   "horizonOSAppMode": "immersive",
-  "fullScopeUrl": "https://ianbakeland.com/data-web-aaw/",
+  "fullScopeUrl": "https://ianbakeland.com/aaw-virtual-demo/",
   "minSdkVersion": 21,
   "orientation": "default",
   "fingerprints": [],
@@ -47,5 +47,5 @@
   "fileHandlers": [],
   "launchHandlerClientMode": "",
   "displayOverride": [],
-  "appVersion": "1.1.0"
+  "appVersion": "1.2.0"
 }

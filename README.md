@@ -40,7 +40,7 @@ a hand model that follows your fingers (the WebXR generic hand, skin colour `CFG
   without sheen, MSAA on. Tune with `?n=…` and `CFG.xrScale` (render resolution). Check fps on the device:
   `dataWeb.fps` in the remote console (`chrome://inspect` on a laptop with the Quest on USB).
 - **As a Quest app** (`quest-app/`, Meta's Bubblewrap): "Data Web" in the headset's library under *Unknown
-  Sources*. It opens https://ianbakeland.com/data-web-aaw/ and goes straight into VR (if the headset refuses,
+  Sources*. It opens https://ianbakeland.com/aaw-virtual-demo/ and goes straight into VR (if the headset refuses,
   the ENTER VR button is there). `sw.js` keeps every file in the headset after the first launch, so it then runs
   offline; online it always loads the latest published version (network first, the cache after 3 s or offline). Build: `quest-app/build.sh`; install:
   `adb install -r quest-app/app-release-signed.apk`. Rebuild only for a new name, icon or version. The signing key
