@@ -45,8 +45,7 @@ drift, blend into each other and respond to visitors.
 | **Web Audio API** | Generated spatial sound (no audio files) | Optional ambience, positioned in 3D (HRTF). |
 | **Service worker + web manifest** | Installable, works offline once loaded (https only) | The Quest app keeps running without Wi-Fi at the fair. |
 | **Bubblewrap** (Meta's fork) | Wraps the site as an Android app (APK) for the Quest | Launches straight into VR from the headset's library. |
-| **Python `http.server`** | Local static server for development | ES modules don't load from `file://`; Python is already on every Mac. |
-| **Node.js 22** (development only) | `tools/check.mjs`, `tools/smoke.mjs` | Checks without installing any packages. |
+| **Node.js 22 + npm scripts** (development only) | `npm start` (local server, `tools/serve.mjs`), `npm run check`, `npm run smoke` | ES modules don't load from `file://`; Node's standard library covers the server and the checks, so `package.json` has no dependencies and there is nothing to `npm install`. |
 | **adb + ffplay** (optional) | `quest-mirror.sh`: see the Quest wearer's view on the Mac | For demos and user tests. |
 
 **Hardware:** a laptop or desktop with a GPU (developed on an Apple M4), a **Meta Quest 2** for VR (hand
@@ -119,6 +118,8 @@ photos/               the material wall's 20 product photos (from the client's T
 icons/, manifest.webmanifest, sw.js   installable app: icon, name, offline cache
 quest-app/            builds the Quest app (Bubblewrap): build.sh, twa-manifest.json
 quest-mirror.sh       live view of the Quest wearer's eye on the Mac
+package.json          npm scripts only (start, check, smoke); no dependencies
+tools/serve.mjs       local dev server (npm start)
 tools/check.mjs       static check: modules parse, imports resolve, material data complete
 tools/smoke.mjs       browser smoke test with real input (Chrome)
 docs/                 plan.md (historical planning log), refactor-2026-12.md (audit + measurements)
@@ -132,12 +133,13 @@ for the visitor to act → `js/interaction/`. See [AGENTS.md](AGENTS.md) for the
 
 **Prerequisites**
 - A modern browser with **WebGL 2** and hardware acceleration (Chrome, Edge, Firefox or Safari).
-- **Python 3** (preinstalled on macOS) to serve the folder.
+- **Node.js 22+** (with npm) to serve the folder and run the checks.
 - An internet connection on first load (three.js comes from a CDN).
-- Optional: **Node.js 22+** for the checks; **adb** + **ffmpeg** for the Quest tools; **Bubblewrap** to rebuild the Quest app.
+- Optional: **Chrome/Chromium** for `npm run smoke`; **adb** + **ffmpeg** for the Quest tools; **Bubblewrap** to rebuild the Quest app.
 
 **Dependencies:** none to install. three.js 0.160.0 is loaded by the browser from jsDelivr (pinned in the
-importmap in `index.html` and `ledwall.html`). There is no `package.json` on purpose.
+importmap in `index.html` and `ledwall.html`). `package.json` only holds scripts: no dependencies, no
+`npm install`, no `node_modules`.
 
 ```sh
 git clone https://github.com/IanBakeland/aaw-virtual-demo.git
@@ -156,10 +158,12 @@ cd aaw-virtual-demo
 ## 6. Running the project
 
 ```sh
-python3 -m http.server 8000
+npm start
 ```
 
-Open **http://localhost:8000**. Click once to step in, then walk.
+Open **http://localhost:8000**. Click once to step in, then walk. (`npm start -- 8080` for another port.)
+The server answers only this Mac, never sends the Quest app's signing files, and turns caching off so a
+reload always shows the latest code.
 
 ### Controls
 
@@ -209,7 +213,7 @@ There is **no build step**: the repository *is* the website.
 | Decision | Why | Alternatives considered |
 |---|---|---|
 | **Browser + three.js**, no engine | One codebase for laptop, VR headset and the web link that clients and teachers open; instant iteration (save, reload). | Unity/Unreal: heavier, a build per platform, no link to share. TouchDesigner: the client's tool for the final wall, but not walkable or VR-ready; its material wall is *ported* here instead. |
-| **No bundler, no npm** | Nothing to install or break; the repo is the site. | Vite: faster cold load from a single bundle, but adds tooling for little gain at this size. |
+| **No bundler, no npm dependencies** | Nothing to install or break; the repo is the site. npm only runs the scripts. | Vite: faster cold load from a single bundle, but adds tooling for little gain at this size. |
 | **GPU simulation** (`GPUComputationRenderer`, own MRT pass for the wall) | Hundreds of thousands of particles at 60 fps; CPU per-particle loops in JS top out around 10–20k. | WebGPU compute: cleaner, but not available in the Quest Browser when this was started. |
 | **Port, don't re-invent, the TouchDesigner wall** | The client's material wall must look the same in the demo; same maths, names, salts and defaults (`CFG.td`). | Approximating it: would drift from what will be built. |
 | **Everything procedural** (textures, sound, hand, halls) | No asset licensing, small download, everything tunable in `CFG`. | Scanned textures / 3D models: heavier and need credits. |
@@ -226,9 +230,9 @@ There is **no build step**: the repository *is* the website.
 ## 9. Testing
 
 ```sh
-node tools/check.mjs                       # static: modules parse, imports resolve, material data complete
-python3 -m http.server 8000 &              # then, with Chrome or Chromium installed:
-node tools/smoke.mjs                       # real browser, real input; --show to watch, --shots dir for screenshots
+npm run check                              # static: modules parse, imports resolve, material data complete
+npm start                                  # in another terminal, then (needs Chrome or Chromium):
+npm run smoke                              # real browser, real input; npm run smoke -- --show to watch
 ```
 
 **What is tested**

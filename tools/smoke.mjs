@@ -1,6 +1,6 @@
 // Browser smoke test: drives a real Chrome/Chromium over the DevTools protocol with real key and mouse events.
-//   python3 -m http.server 8000      (in another terminal)
-//   node tools/smoke.mjs [url] [--show] [--shots dir]
+//   npm start                        (in another terminal)
+//   npm run smoke -- [url] [--show] [--shots dir]
 // Checks the paths that matter at the fair: the page loads with a clean console, walking moves you, a press on
 // the touch wall gathers the material and letting go dissolves it (walking and straight on), every key and view
 // runs, both window shapes render, and the two failure paths (no WebGL 2, code that can't load) show a message.

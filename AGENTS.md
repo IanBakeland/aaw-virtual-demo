@@ -22,9 +22,9 @@ both ends stay free. It is all one 3D scene; you walk through it on a laptop or 
 ## Run and check
 
 ```sh
-python3 -m http.server 8000        # then open http://localhost:8000 (ES modules don't load from file://)
-node tools/check.mjs               # static: modules parse, imports resolve, material data complete (seconds)
-node tools/smoke.mjs               # real Chrome, real input: walk, touch, keys, views, resize, failure paths
+npm start                          # then open http://localhost:8000 (ES modules don't load from file://)
+npm run check                      # static: modules parse, imports resolve, material data complete (seconds)
+npm run smoke                      # real Chrome, real input: walk, touch, keys, views, resize, failure paths
 ```
 
 `?n=256` for slower machines (default `n=368` → ≈135k corridor particles); `?wn=` for the material wall
@@ -35,8 +35,8 @@ Live tuning from the console: `dataWeb.uniforms.uFlow.value = 1`, `dataWeb.CFG`,
 
 - **The stack is fixed:** plain ES modules, `three@0.160.0` via the importmap in `index.html` (and
   `ledwall.html`, which must stay identical), `GPUComputationRenderer`, Web Audio, and WebXR through three's
-  own `renderer.xr`. No npm, no bundler, no framework, no backend, no WebGPU, no other engine. `tools/` may use
-  Node's standard library only.
+  own `renderer.xr`. No npm dependencies (`package.json` holds scripts only), no bundler, no framework, no backend,
+  no WebGPU, no other engine. `tools/` may use Node's standard library only.
 - **Never** replace the GPU simulation with DOM elements, CSS animations or CPU per-particle loops.
 - **The mouse must always work without sound.** If audio is blocked or a GPU feature is missing, show a short
   message in `#msg` (`setMsg`) and keep everything else running.
@@ -99,6 +99,8 @@ photos/               the material wall's 20 product photos (512 px)
 manifest.webmanifest, sw.js, icons/   installable app, offline cache (https only)
 quest-app/            Quest app (APK) via Meta's Bubblewrap; keystore stays local
 quest-mirror.sh       the Quest wearer's view on the Mac (adb + ffplay); keep it at the root (a Desktop shortcut points here)
+package.json          npm scripts only: start, check, smoke (no dependencies)
+tools/serve.mjs       dev server (localhost only, no cache, never serves quest-app/ or dotfiles)
 tools/check.mjs       static checks · tools/smoke.mjs  browser smoke test
 docs/                 plan.md (historical log), refactor-2026-12.md (audit + measurements)
 ```
@@ -144,8 +146,8 @@ docs/                 plan.md (historical log), refactor-2026-12.md (audit + mea
 
 ## How to verify (required before saying something works)
 
-1. `node tools/check.mjs`: must pass.
-2. `node tools/smoke.mjs` (with the server running): must pass. It covers loading, walking, the touch wall
+1. `npm run check`: must pass.
+2. `npm run smoke` (with `npm start` running): must pass. It covers loading, walking, the touch wall
    (walking and straight on), keys, views, resize and the failure paths.
 3. In the browser on `http://localhost:8000`, look at what you changed: a screenshot of the default
    composition, then the feature with real mouse and keys, in both themes if visual, and the console.

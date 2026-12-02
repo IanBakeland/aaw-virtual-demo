@@ -1,0 +1,11 @@
+{
+  "name": "aaw-virtual-demo",
+  "private": true,
+  "type": "module",
+  "description": "Data Web: walkable 3D prototype of the A@W Kortrijk 2027 corridor installation. No dependencies: the scripts use Node's standard library, three.js comes from a CDN.",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "check": "node tools/check.mjs",
+    "smoke": "node tools/smoke.mjs"
+  }
+}
