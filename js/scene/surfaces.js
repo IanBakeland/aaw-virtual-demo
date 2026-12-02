@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mulberry32 } from './utils.js';
+import { mulberry32 } from '../utils.js';
 
 // ─── Architectural surfaces: procedural PBR textures, generated once at load ──
 // Black plaster/concrete for the walls, panels with seams for the ceiling, polished concrete for the

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { player } from './state.js';
+import { player } from '../state.js';
 
 // ─── The visitor's hand ─────────────────────────────────────────────────────
 // A simple procedural right hand and sleeve in the lower right of the view. It has its own scene and

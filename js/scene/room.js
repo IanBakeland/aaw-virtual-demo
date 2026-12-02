@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { CFG } from './config.js';
-import { player } from './state.js';
+import { CFG } from '../config.js';
+import { player } from '../state.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { plaster, panels, concrete, boxWorldUV } from './surfaces.js';
 

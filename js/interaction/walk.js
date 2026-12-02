@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { CFG } from './config.js';
-import { ROOM } from './room.js';
-import { HALLS } from './halls.js';
-import { player } from './state.js';
-import { clamp } from './utils.js';
+import { CFG } from '../config.js';
+import { ROOM } from '../scene/room.js';
+import { HALLS } from '../scene/halls.js';
+import { player } from '../state.js';
+import { clamp } from '../utils.js';
 
 // ─── Walking: first-person movement through the space ──────────────────────
 // W A S D (or the arrow keys) walk, Shift runs, Space jumps. Once the pointer is locked (click) the mouse looks

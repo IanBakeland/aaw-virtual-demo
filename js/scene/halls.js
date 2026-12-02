@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CFG } from './config.js';
+import { CFG } from '../config.js';
 import { ROOM } from './room.js';
-import { mulberry32 } from './utils.js';
+import { mulberry32 } from '../utils.js';
 import { hallSurfaces, boxWorldUV } from './surfaces.js';
 
 // ─── The two exhibition halls at the corridor's ends (low detail) ───────────

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { CFG } from './config.js';
-import { PHOTOS } from './materials.js';
+import { CFG } from '../config.js';
+import { PHOTOS } from '../materials.js';
 import { wallSim, wallPointsVertex, wallPointsFragment, wallScreenVertex, wallScreenFragment, WALL_TOUCHES } from './shaders.js';
-import { setMsg } from './utils.js';
+import { setMsg } from '../utils.js';
 
 // ─── The material wall: the TouchDesigner particle system ───────────────────
 // A port of AW_materiaalmuur.toe (via its WebGPU version, ThreeToTouchDesigner): a few large clouds of

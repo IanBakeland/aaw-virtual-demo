@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CFG } from './config.js';
-import { ROOM } from './room.js';
-import { clamp } from './utils.js';
+import { CFG } from '../config.js';
+import { ROOM } from '../scene/room.js';
+import { clamp } from '../utils.js';
 
 // ─── The call to touch, on the interactive screen ───────────────────────────
 // Whoever is sensed in front of it (within senseDist) gets a calm call in front of them: a hand made of dots
