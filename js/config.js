@@ -68,9 +68,9 @@ export const CFG = {
   xrHand: '#f1d3bf', xrHandGlow: 0.18,   // your hand in VR: skin colour, how much it lights itself in the dark corridor
   // walking past sweeps over the cloud with you: a band windAlong metres wide, where you are, moves along the
   // wall with you, pushing its particles your way (windPush, world units/s²) and up to windShift metres along
-  // (per surface: Wall 1, the corridor screens on Wall 2, portal, interactive screen); away from the wall it
-  // fades over windReach metres. Any step counts the same (a slow step in VR too); below windFrom m/s you stand
-  windK: [1, 1, 0, 0.3], windShift: 0.6, windPush: 8, windAlong: 1, windReach: 3, windFrom: 0.1,
+  // (windK: how strongly overall); away from the wall it fades over windReach metres. Any step counts the
+  // same (a slow step in VR too); below windFrom m/s you stand
+  windK: 1, windShift: 0.6, windPush: 8, windAlong: 1, windReach: 3, windFrom: 0.1,
   windWake: 3,          // behind you the sweep trails this far (m): a wake, so it shows even when you pass fast
   // the room's surfaces and light (surfaces.js, room.js)
   wallTile: 2.4, floorTile: 3.1,   // metres per texture tile (detail); the colour variation repeats ~4× wider
