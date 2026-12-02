@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
-import { CFG } from './config.js';
-import { CATEGORIES } from './materials.js';
+import { CFG } from '../config.js';
+import { CATEGORIES } from '../materials.js';
 import { camera, ROOM } from './room.js';
 
 // ─── Light in the dark corridor ─────────────────────────────────────────────

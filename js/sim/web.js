@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { GPUComputationRenderer } from 'three/addons/misc/GPUComputationRenderer.js';
-import { CFG } from './config.js';
-import { CATEGORIES } from './materials.js';
-import { rand, gauss, clamp, setMsg } from './utils.js';
-import { nodes, hands, player } from './state.js';
-import { ROOM, SURF, surfacePoint } from './room.js';
+import { CFG } from '../config.js';
+import { CATEGORIES } from '../materials.js';
+import { rand, gauss, clamp, setMsg } from '../utils.js';
+import { nodes, hands, player } from '../state.js';
+import { ROOM, SURF, surfacePoint } from '../scene/room.js';
 import { velShader, posShader, pointsVertex, pointsFragment } from './shaders.js';
 
 // ─── The web: the corridor TVs' particle system ─────────────────────────────

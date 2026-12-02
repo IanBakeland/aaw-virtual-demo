@@ -3,17 +3,17 @@ import { CFG, THEMES } from './config.js';
 import { CATEGORIES } from './materials.js';
 import { clamp } from './utils.js';
 import { nodes, hands, player } from './state.js';
-import { camera, ROOM, SURF, VIEWS, view, orbit, pick, fitCamera, updateCamera, roomEdges, roomSolids, freeZones } from './room.js';
-import { initWalk, updateWalk, startWalk, requestLock, releaseLock } from './walk.js';
-import { createHand } from './hand.js';
+import { camera, ROOM, SURF, VIEWS, view, orbit, pick, fitCamera, updateCamera, roomEdges, roomSolids, freeZones } from './scene/room.js';
+import { initWalk, updateWalk, startWalk, requestLock, releaseLock } from './interaction/walk.js';
+import { createHand } from './interaction/hand.js';
 import { sound, toggleSound, updateSound, chime, setCalmSound } from './sound.js';
-import { createLeds } from './leds.js';
-import { createHalls } from './halls.js';
-import { createLights } from './lights.js';
-import { createXR } from './xr.js';
-import { createWeb } from './web.js';
-import { createWall } from './wall.js';
-import { createTouchCall } from './touchwall.js';
+import { createLeds } from './scene/leds.js';
+import { createHalls } from './scene/halls.js';
+import { createLights } from './scene/lights.js';
+import { createXR } from './interaction/xr.js';
+import { createWeb } from './sim/web.js';
+import { createWall } from './sim/wall.js';
+import { createTouchCall } from './interaction/touchwall.js';
 
 // ─── Entry point ────────────────────────────────────────────────────────────
 // Builds the scene from the modules, routes input (mouse, keys, VR) to the hands, and runs the frame loop:

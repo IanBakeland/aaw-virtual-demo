@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { CFG } from './config.js';
-import { camera, pickRay } from './room.js';
+import { CFG } from '../config.js';
+import { camera, pickRay } from '../scene/room.js';
 import { walkable } from './walk.js';
-import { player } from './state.js';
+import { player } from '../state.js';
 import { handModel } from './hand.js';
 
 // ─── VR (WebXR, e.g. Quest 2 in the Quest Browser) ──────────────────────────

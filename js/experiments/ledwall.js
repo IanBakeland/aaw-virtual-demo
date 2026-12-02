@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import './main.js';   // the demo itself: its particle simulation runs underneath this page
-import { CFG } from './config.js';
-import { ROOM } from './room.js';
+import '../main.js';   // the demo itself: its particle simulation runs underneath this page
+import { CFG } from '../config.js';
+import { ROOM } from '../scene/room.js';
 
 // ─── LED-wall test (ledwall.html) ───────────────────────────────────────────
 // Our own particle system on simulated LED walls, to judge a pitch from far and up close. Every frame the
