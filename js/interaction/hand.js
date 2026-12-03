@@ -27,6 +27,8 @@ export function handModel(skin, sleeve = null) {
   hand.add(new THREE.Mesh(new RoundedBoxGeometry(0.92, 0.32, 1.0, 3, 0.13), skin));
   const capsule = (len, rad) => new THREE.Mesh(new THREE.CapsuleGeometry(rad, len, 4, 8).rotateX(Math.PI / 2).translate(0, 0, -len / 2), skin);
   const joints = [];   // per finger: its three joint groups
+  // Build a nested joint chain per finger: each segment group sits at the tip of the previous one (-lens[i-1]),
+  // so rotating every joint around X curls the whole finger naturally without inverse kinematics.
   function finger(x, y, z, lens, rad, yaw = 0) {
     const chain = [];
     let parent = new THREE.Group();
@@ -55,6 +57,7 @@ export function handModel(skin, sleeve = null) {
     hand,
     pose(name, k) {
       POSES[name].curl.forEach((c, i) => { curl[i] += (c - curl[i]) * k; });
+      // Base knuckle (n === 0) bends 80% as much as the outer two joints for a more natural curl
       joints.forEach((chain, i) => chain.forEach((j, n) => { j.rotation.x = -curl[i] * (n ? 1 : 0.8); }));
     },
   };

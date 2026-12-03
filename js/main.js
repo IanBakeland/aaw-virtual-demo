@@ -69,6 +69,8 @@ window.dataWeb = { CFG, uniforms: web.uniforms, gpu: web.gpu, player, leds, scen
 // portal's two LED walls show one wall twice its depth long (6 × 2.5 m, as in TouchDesigner), unrolled from
 // the left wall's entrance past the far end and back along the right one, so the forms flow round from one
 // wall onto the other. Its foil ceiling shows both mirrored (stencil 3), so the tunnel looks twice as high.
+// The touch wall mesh is rotated 180° around Y to face into the room, so its local +X points to world -X;
+// that's why p.x is negated when mapping back to world space (here) and into wall space (updateWalls).
 const touchWall = createWall(renderer, { w: CFG.endWallW, h: CFG.endWallH, seed: CFG.td.seed,
   onTouch: (photo, p) => chime(photo.cat, new THREE.Vector3(-p.x, p.y + CFG.endWallH / 2, 0).multiplyScalar(CFG.unitsPerMetre).setZ(ROOM.zEnd), 0.6) });
 const portalWall = createWall(renderer, { w: 2 * CFG.portalDepth, h: CFG.portalH, seed: CFG.portalSeed });
@@ -79,7 +81,7 @@ for (const side of [-1, 1]) for (const dim of [1, CFG.foilDim]) {
   const { R, h, D, z } = ROOM.arch, m = portalWall.screen(side < 0 ? 0 : 0.5, 0.5, D, h, dim);
   m.rotation.y = -side * Math.PI / 2;
   m.position.set(side * (R + 0.01 * CFG.unitsPerMetre), h / 2, z);
-  if (dim < 1) {   // in the foil: mirrored across the ceiling, drawn only where the foil is
+  if (dim < 1) {   // foil reflection: flip vertically around y = h (ceiling plane) and clip to the foil's stencil (ref 3)
     m.scale.y = -1; m.position.y = 1.5 * h; m.renderOrder = 1;
     Object.assign(m.material, { side: THREE.DoubleSide, depthTest: false, depthWrite: false,
       stencilWrite: true, stencilRef: 3, stencilFunc: THREE.EqualStencilFunc });
@@ -90,11 +92,13 @@ scene.add(...wallScreens);
 const touchCall = createTouchCall();   // the call to touch it (touchwall.js), in front of whoever stands there
 scene.add(touchCall.group);
 Object.assign(window.dataWeb, { touchWall, portalWall });
-// Walking (and in VR) the two are 70 m apart: the one you're nearer moves every wallStep s (VR: every other
-// frame), the other only now and then; in the other views both every frame
+// Walking (and in VR) the two walls are ~70 m apart, so you can't see both up close at once:
+// step the nearer wall every wallStep s (VR: every other frame) and throttle the far one to ~8 Hz.
+// Accumulating wallDt ensures motion speed stays consistent when a throttled wall does step.
 const wallDt = [0, 0];   // time since the touch wall, the portal last moved
 function updateWalls(dt) {
   const k = CFG.unitsPerMetre, near = player.pos.z > 0 ? 0 : 1;
+  // Convert active pressing hands from world units to the touch wall's local metres (centred at y = endWallH/2, X flipped)
   const touching = hands.filter(h => h.active && h.pinchT > 0.5).map(h => ({ x: -h.target.x / k, y: h.target.y / k - CFG.endWallH / 2 }));
   [touchWall, portalWall].forEach((w, i) => {
     wallDt[i] += dt;
@@ -185,8 +189,10 @@ function updateHands(dt) {
 
   hands.forEach((h, i) => {
     tmpPrev.copy(h.pos);
+    // Frame-rate independent exponential smoothing (normalised to a 60 fps baseline)
     h.pos.lerp(h.target, 1 - Math.pow(1 - CFG.handSmooth, dt * 60));
     h.pinch += (h.pinchT - h.pinch) * Math.min(1, dt * 10);
+    // Clamp velocity so sudden cursor jumps or tracking glitches don't spike audio or particle forces
     tmpVel.subVectors(h.pos, tmpPrev).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 12);
     h.vel.lerp(tmpVel, 0.3);
   });
@@ -239,6 +245,7 @@ function drawOverlay() {
   for (const h of hands) {
     if (!h.active) continue;
     const [x, y] = toScreen(h.pos);
+    // Project a point one handRadius to the camera's right (matrixWorld column 0) to get its radius in screen pixels
     const [xr] = toScreen(tmpRight.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(CFG.handRadius).add(h.pos));
     octx.strokeStyle = `rgba(${THEMES[CFG.theme].ink},${debug ? 0.5 : 0.25})`;
     octx.lineWidth = 1;
@@ -298,7 +305,7 @@ function updateView(dt) {
 function resize() {
   if (xr.on) return;   // the headset sets its own size
   fitCamera(innerWidth / innerHeight);
-  updateView(Infinity);
+  updateView(Infinity);   // snap camera immediately to the new aspect ratio instead of gliding
   renderer.setSize(innerWidth, innerHeight, false);
   const dpr = Math.min(CFG.maxPixelRatio, devicePixelRatio);
   overlay.width = innerWidth * dpr; overlay.height = innerHeight * dpr;
@@ -328,6 +335,7 @@ function sensed() {
 let last = performance.now(), time = 0;
 function frame() {
   const now = performance.now();   // (not the loop's own time: a headset's clock may start elsewhere)
+  // Cap dt at 1/30 s so tab-switches or frame hiccups can't cause huge jumps or unstable springs
   const dt = Math.min(1 / 30, (now - last) / 1000);
   last = now; time += dt;
   fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05;
@@ -336,13 +344,14 @@ function frame() {
   updateView(dt);
   updateHands(dt);
   touchCall.update(dt, time, sensed(), touchWall.touched);
-  renderer.xr.enabled = false;   // the simulation's passes use their own camera, not the headset's
+  // Temporarily disable XR so Three.js doesn't override our offscreen simulation passes with the stereo headset camera
+  renderer.xr.enabled = false;
   web.update(dt, time, walking());
   updateWalls(dt);
   renderer.xr.enabled = true;
   renderer.clear();
   renderer.render(scene, camera);
-  if (walking() && !xr.on) {   // the hand: its own pass on top, so it never pokes into a wall (VR: your own)
+  if (walking() && !xr.on) {   // second pass with a cleared depth buffer so the 1st-person hand never clips into walls
     const h = hands[0], pose = !h.active ? 'idle' : h.pinch > 0.5 ? 'press' : 'point';
     hand.update(dt, camera, pose, aim);
     renderer.clearDepth();

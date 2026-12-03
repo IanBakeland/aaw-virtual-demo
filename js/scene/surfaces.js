@@ -10,7 +10,8 @@ import { mulberry32 } from '../utils.js';
 // - ambient occlusion (with the detail): pits, pores and seams darker, so the texture also shows in
 //   soft, even light and not only where light grazes the surface
 
-// periodic value noise: `cells` lattice cells across the tile, so it wraps without a seam
+// Periodic 2D value noise: wraps lattice lookups with `% cells` and interpolates using Hermite smoothstep
+// t²(3 - 2t), so the generated texture tiles seamlessly with no visible border.
 function noise(N, cells, rnd) {
   const lat = Float32Array.from({ length: cells * cells }, rnd), out = new Float32Array(N * N);
   for (let y = 0; y < N; y++) {
@@ -52,7 +53,8 @@ function canvasTexture(N, fill, srgb) {
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   return t;
 }
-// tangent-space normals from a height field (wrapping), strength = how pronounced
+// Converts a wrapping height field into a tangent-space normal map via central differences (left-right, down-up),
+// then packs unit normals from [-1, 1] into [0, 255] RGB channels.
 const normalTexture = (h, N, strength) => canvasTexture(N, d => {
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const i = y * N + x, l = h[y * N + (x + N - 1) % N], r = h[y * N + (x + 1) % N];
@@ -120,8 +122,8 @@ export function concrete(seed = 37) {
   return { normalMap: normalTexture(h, D, 1.4), roughnessMap: greyTexture(rough, D), map: greyTexture(tone, V, true), aoMap: greyTexture(ao, D) };
 }
 
-// Box geometry with UVs in metres from world position (box mapping), so textures keep their real size
-// on every face and continue across faces that meet
+// Triplanar / box-projection UVs in real-world metres: picks the two world axes perpendicular to each face's
+// dominant normal, so textures keep the same physical scale across different box sizes and align across corners.
 export function boxWorldUV(geo, unitsPerMetre) {
   const p = geo.attributes.position, n = geo.attributes.normal, uv = geo.attributes.uv;
   for (let i = 0; i < p.count; i++) {

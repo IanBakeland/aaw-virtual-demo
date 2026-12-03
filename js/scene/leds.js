@@ -41,7 +41,8 @@ export function createLeds() {
     blending: THREE.AdditiveBlending }, 1));
   glow.renderOrder = 1;
   group.add(lines, glow);
-  // Reflections: the same lines mirrored in the mirrors on Wall 1 (stencil 2, see roomSolids), drawn only there
+  // Reflections: mirror the LED lines across Wall 1 (x = -w) and clip strictly to the mirror rectangles via
+  // stencil 2 (see roomSolids). depthTest is off because the mirrored geometry sits behind Wall 1's plane.
   const mirrored = new THREE.Mesh(lines.geometry, material(CFG.mirrorDim * CFG.ledCore, { stencilWrite: true, stencilRef: 2,
     stencilFunc: THREE.EqualStencilFunc, depthTest: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide }));

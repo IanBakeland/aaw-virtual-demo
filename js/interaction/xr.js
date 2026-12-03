@@ -74,9 +74,9 @@ export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
     if (matchMedia('(display-mode: standalone)').matches || new URLSearchParams(location.search).has('app')) {
       onEnter();
       navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking', 'layers'] })
-        .then(s => renderer.xr.setSession(s)).catch(() => {});
+        .then(s => renderer.xr.setSession(s)).catch(() => { });
     }
-  }).catch(() => {});
+  }).catch(() => { });
 
   renderer.xr.addEventListener('sessionstart', () => {
     rig.position.set(player.pos.x, 0, player.pos.z);   // step in where you were, looking the same way
@@ -120,7 +120,9 @@ export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
           if (walkable(p.x + sx, p.z + step.z)) rig.position.z += step.z;
         } else {
           if (Math.abs(ax) < 0.15) continue;   // dead zone
-          const a = -ax * Math.abs(ax) * CFG.xrTurn * Math.PI / 180 * dt;   // squared: a light push turns slowly
+          // Quadratic curve (-ax * |ax|) gives fine control near centre and full speed at the edge.
+          // Pivot the rig around the player's actual head position `p` (not rig origin) so you turn in place.
+          const a = -ax * Math.abs(ax) * CFG.xrTurn * Math.PI / 180 * dt;
           rig.position.sub(p).applyAxisAngle(up, a).add(p);
           rig.rotation.y += a;
         }
@@ -130,6 +132,8 @@ export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
         const m = x.model.getObjectByProperty('type', 'SkinnedMesh');
         if (m) { m.material = skin; x.skinned = true; }
       }
+      // Scale only the translation components (matrix indices 12, 13, 14) of the head and both stereo eye cameras
+      // from WebXR metres to world units (`k`). Scaling the full camera matrix would distort fog, lights, and point sizes.
       rig.updateMatrixWorld(true);
       rigM.compose(rig.position, rig.quaternion, one);
       const cam = renderer.xr.getCamera();
@@ -161,9 +165,11 @@ export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
             if (t < CFG.teleportReach * k && walkable(floor.x, floor.z)) { onFloor = true; len = t; }
           }
         }
-        if (x.down && !x.was) x.step = onFloor;   // a pinch that starts on the floor is a step
+        // Latch teleport intent only when a pinch begins on the floor, so releasing a pinch that started
+        // on a screen or in mid-air never teleports you by accident.
+        if (x.down && !x.was) x.step = onFloor;
         if (x.step && x.down && onFloor) { show = true; spot.position.copy(floor).setY(0.01 * k); }
-        if (x.step && !x.down && x.was && onFloor) {   // let go: there
+        if (x.step && !x.down && x.was && onFloor) {   // shift rig by the horizontal delta from head to floor spot
           d.subVectors(floor, camera.position).setY(0);
           rig.position.add(d); player.pos.add(d);
         }

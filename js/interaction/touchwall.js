@@ -25,7 +25,8 @@ function plane(wm, hm, pw, ph) {
   return { g: cv.getContext('2d'), W: pw, H: ph, tex, mesh };
 }
 
-// the call: a hand made of dots, and one line under it
+// Draws the hand silhouette on an offscreen canvas, then samples its alpha channel on a jittered 10 px grid
+// to produce a stippled dot-hand that blends visually with the particle wall.
 function drawCta({ g, W, H, tex }) {
   const sh = Object.assign(document.createElement('canvas'), { width: W, height: H }), s = sh.getContext('2d');
   s.fillStyle = '#fff';
@@ -78,6 +79,7 @@ export function createTouchCall() {
       const want = person && touched < 0.05 ? 1 : 0;
       a += (want - a) * (1 - Math.exp(-dt * (want ? 1.5 : 4)));
       if (person) x += (clamp(person.x, -HW + 0.4 * k, HW - 0.4 * k) - x) * (a < 0.02 ? 1 : 1 - Math.exp(-dt * 2));
+      // Three stacked planes with 2 mm Z offsets (shade behind ring behind dots) prevent z-fighting in stereo VR
       shade.mesh.position.set(x, CTA_Y + 0.02 * k, Z + 0.004 * k);
       show(shade, a);
       cta.mesh.position.set(x, CTA_Y, Z);

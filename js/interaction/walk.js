@@ -15,6 +15,8 @@ import { clamp } from '../utils.js';
 const k = CFG.unitsPerMetre, r = CFG.bodyRadius * k;
 const { halfW: w, front: f, entW, entL, zEnd, endW, arch } = ROOM;
 const az0 = arch.z - arch.D / 2, az1 = arch.z + arch.D / 2;   // the portal's back (hall side) and front
+// 2D floorplan collision: walkable iff inside at least one AREA rectangle and outside all SOLID obstacles.
+// Adjacent zones overlap slightly (0.01) so floating-point rounding never snags the player on a seam.
 const AREAS = [   // [x0, x1, z0, z1], world units
   [-w + r, w - r, -f, f],                                // the corridor, open at both ends
   [-w - entL + r, -w + r, -entW / 2 + r, entW / 2 - r],  // the entrance corridor, through the opening in Wall 1
@@ -52,7 +54,7 @@ export function initWalk(canvas, walking) {
   addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey) return;
     keys.add(e.code);
-    if (e.code === 'Space' && walking() && !player.air) {   // jump, from the ground only
+    if (e.code === 'Space' && walking() && !player.air) {   // jump from ground: v = sqrt(2gh) reaches exact jumpHeight
       player.vy = Math.sqrt(2 * CFG.gravity * CFG.jumpHeight) * k;
       player.air = true;
       e.preventDefault();
@@ -65,8 +67,9 @@ export function initWalk(canvas, walking) {
   canvas.addEventListener('mousemove', e => { if (walking() && (player.locked || e.buttons & 2)) look(e.movementX, e.movementY); });
   canvas.addEventListener('contextmenu', e => { if (walking()) e.preventDefault(); });
 }
-// A refused lock (e.g. Chrome right after Esc) falls back to clicks-as-presses for a few seconds;
-// refused twice, the browser doesn't do pointer lock here, so the fallback stays.
+// Pointer-lock workaround: Chrome rejects requestPointerLock() for ~1.3 s right after pressing Esc,
+// so the first failure temporarily falls back to right-drag look + direct clicks for 3 s; a second failure
+// means the browser/iframe blocks pointer lock permanently, so the fallback stays active.
 let fails = 0;
 function lockFailed() {
   player.lockFailed = true;

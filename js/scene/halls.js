@@ -200,7 +200,8 @@ export function createHalls(anisotropy = 8) {
       as('carpet', () => add(new THREE.ExtrudeGeometry(shape, { depth: 0.03 * m, bevelEnabled: false }).rotateX(-Math.PI / 2), '#cfccc6', false));
       const inside = c.set(col).lerp(new THREE.Color('#ffffff'), 0.2).getStyle();
       for (const [cu, cv] of corners) {
-        // the page: black outside, its inside (4 cm toward the stand's middle) bright in the stand's colour
+        // Build each stand "page": black exterior panel + bright coloured interior panel offset 4.5 cm inward.
+        // Flip the 2D perpendicular (nu, nv) if it points outward so the coloured face always sits inside the V.
         const du = cu - am, dv = cv - vs, l = Math.hypot(du, dv);
         let nu = -dv / l, nv = du / l;
         if (nu * (am - cu) + nv * ((vs + vf) / 2 - (vs + cv) / 2) < 0) { nu = -nu; nv = -nv; }
@@ -269,7 +270,8 @@ export function createHalls(anisotropy = 8) {
   for (const [a, b] of [[Z(245), Z(505)], [Z(1655), Z(1770)]])
     for (let z = a; z + sw <= b; z += 2 * sw) box(-zw / 2, zw / 2, -0.05 * m, -0.015 * m, z, z + sw, '#f4f2ec');   // (lit: dim like the floor)
 
-  // one mesh per texture; the textures average about 0.9, so lift the colour a little to keep the brightness
+  // Merge all geometry sharing the same texture into ~6 draw calls total; fog and toneMapping are off because
+  // hall lighting is already baked into vertex colours and shouldn't be darkened by corridor fog.
   const tex = hallSurfaces(), group = new THREE.Group();
   for (const [g, list] of Object.entries(parts)) {
     const map = tex[g] ?? null;

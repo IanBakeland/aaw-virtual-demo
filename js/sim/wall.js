@@ -15,7 +15,9 @@ import { setMsg } from '../utils.js';
 //   show  the screens sample that image through the colour grade (glsl_grade)
 const td = CFG.td, TAU = Math.PI * 2;
 
-// the photos: one texture array (layer = photo), raw bytes as TouchDesigner samples them (no colour conversion)
+// Pack all 20 photos into a single 2D texture array (one layer per photo) so the particle shader can sample
+// any photo in a single draw call. colorSpaceConversion: 'none' keeps raw display bytes as TouchDesigner does
+// (colour grading happens later in wallScreenFragment). Start with a 1×1 blank texture until fetch finishes.
 const blank = Object.assign(new THREE.DataArrayTexture(new Uint8Array(4), 1, 1, 1), { needsUpdate: true });
 const photos = { tex: blank, count: 1 };
 const loaded = (async () => {
@@ -37,7 +39,8 @@ const loaded = (async () => {
   Object.assign(photos, { tex, count: PHOTOS.length });
 })().catch(e => setMsg('Material wall: photos could not load (' + e.message + ')'));
 
-// hashes as in the shader (uint maths), for the forms computed here
+// Exact 32-bit unsigned integer hash matching hashU/rnd in shaders.js (Math.imul + >>> 0 emulate GLSL uint).
+// Forms are computed once per frame on the CPU instead of 160k times on the GPU, so the JS hash must match bit-for-bit.
 const hashU = x => {
   x ^= x >>> 16; x = Math.imul(x, 0x7feb352d); x ^= x >>> 15; x = Math.imul(x, 0x846ca68b); x ^= x >>> 16;
   return x >>> 0;
@@ -70,7 +73,8 @@ function makeForm(k, n, t, wall, seed, out) {
 // w, h: the wall in metres · seed · onTouch(photo, wall point): a new touch began on the material showing photo
 export function createWall(renderer, { w, h, seed, onTouch }) {
   const N = CFG.wallSize, wall = { x: w, y: h }, iseed = Math.round(seed * 7919) >>> 0;
-  // ── state: ping-pong, three float textures each (position + size, velocity, colour) ──
+  // ── state: ping-pong MRT (3 float textures updated in one fragment pass: position+size, velocity, colour) ──
+  // cur ^= 1 flips read/write buffers each frame; NearestFilter ensures exact per-particle texelFetch reads.
   const state = [0, 1].map(() => new THREE.WebGLMultipleRenderTargets(N, N, 3,
     { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false }));
   const forms = Array.from({ length: 32 }, () => new THREE.Vector4());
@@ -96,11 +100,15 @@ export function createWall(renderer, { w, h, seed, onTouch }) {
     fragmentShader: wallPointsFragment, transparent: true, depthTest: false, depthWrite: false }));
   points.frustumCulled = false;
   const imgScene = new THREE.Scene().add(points);
+  // TouchDesigner's cam_wall specifies horizontal FOV (40°), whereas Three.js PerspectiveCamera takes vertical FOV.
+  // Convert horizontal → vertical FOV and place the camera at `dist` so the wall width fills the frame edge-to-edge.
   const halfFov = THREE.MathUtils.degToRad(td.fov / 2), dist = w / 2 / Math.tan(halfFov);
   const cam = new THREE.PerspectiveCamera(THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(halfFov) * h / w)), w / h, 0.05, 100);
   const euler = new THREE.Euler(0, 0, 0, 'ZYX');
 
-  // ── touch (touch_input): every hand becomes a slot that fades in and out and follows it softly ──
+  // ── touch (touch_input): map live hands onto fixed shader slots with smooth lag and attack/release ──
+  // Reuses the nearest active slot within matchDist so moving hands keep the same formation; otherwise steals
+  // the weakest fading slot. Slot layout: vec4(x, y, strength 0..1, radius).
   function updateTouch(raw, dt) {
     const held = touches.map(() => false);
     for (const p of raw) {   // nearest live slot, else the weakest
@@ -121,7 +129,8 @@ export function createWall(renderer, { w, h, seed, onTouch }) {
     }
     touches.forEach((s, i) => { s.z = held[i] ? Math.min(1, s.z + dt / td.attack) : Math.max(0, s.z - dt / td.release); });
   }
-  // the photo of the form strongest at p (the one a touch there gathers)
+  // Find which form's photo dominates at touch point p (same inverse-ellipse distance as toLocal in wallSim)
+  // so the chime plays the category sound matching the visual material the visitor touched.
   function photoAt(p) {
     let best = 0, bd = Infinity;
     for (let k = 0; k < td.blobs; k++) {

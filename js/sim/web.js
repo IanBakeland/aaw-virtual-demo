@@ -25,6 +25,7 @@ function layout() {
       nodes.push({ cat: ci, surf, a, b, pos: surfacePoint(surf, a, b), mem: 0, heat: 0, sigma: (0.35 + rand() * 0.35) * sc });
     });
   };
+  // Fisher-Yates shuffle using our seeded rand so each TV shows all 7 categories in a distinct, reproducible order
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rand() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
   for (const st of ROOM.stations)
     shuffle([...CATEGORIES.keys()]).forEach((ci, i) => addCluster(SURF.wall2, ci, st.a0 + (st.a1 - st.a0) * (i + 0.5) / nCat, st.b0, st.b1 - st.b0));
@@ -45,7 +46,9 @@ function layout() {
 export function createWeb(renderer) {
   const links = layout();
 
-  // ── GPU simulation: each particle's home (a point in a cloud or on a filament) and its material ──
+  // ── GPU simulation: each texel of a SIZE×SIZE float texture stores one particle's state ──
+  // GPUComputationRenderer ping-pongs two render targets per variable so the shader can read the previous
+  // frame while writing the next. tHome holds each particle's static rest position (xyz) and material index (w).
   const SIZE = CFG.size, COUNT = SIZE * SIZE;
   const gpu = new GPUComputationRenderer(SIZE, SIZE, renderer);
   const pos0 = gpu.createTexture(), vel0 = gpu.createTexture();
@@ -94,10 +97,13 @@ export function createWeb(renderer) {
   const geo = new THREE.BufferGeometry();
   const refs = new Float32Array(COUNT * 2), rnds = new Float32Array(COUNT);
   for (let i = 0; i < COUNT; i++) {
+    // +0.5 lands on the exact centre of each texel so NearestFilter never aliases to a neighbouring particle
     refs[i * 2] = (i % SIZE + 0.5) / SIZE;
     refs[i * 2 + 1] = (Math.floor(i / SIZE) + 0.5) / SIZE;
     rnds[i] = rand();
   }
+  // Dummy zeroed position buffer: Three.js requires a 'position' attribute to determine vertex count,
+  // while the real world position is sampled from tPos in pointsVertex
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(COUNT * 3), 3));
   geo.setAttribute('ref', new THREE.BufferAttribute(refs, 2));
   geo.setAttribute('rnd', new THREE.BufferAttribute(rnds, 1));
@@ -128,10 +134,10 @@ export function createWeb(renderer) {
     uShadowMix: { value: 0.3 }, uBoost: { value: 1.15 },
   } });
   const points = new THREE.Points(geo, material);
-  points.frustumCulled = false;
+  points.frustumCulled = false;   // dummy position buffer is all zeros, so bounding-sphere culling would wrongly hide it
   points.renderOrder = 2;
-  // The mirrors on Wall 1, opposite the TVs: the particles mirrored across Wall 1, drawn only where its
-  // mirrors are (stencil 2, see roomSolids). (The floor is matte concrete: no reflection.)
+  // The mirrors on Wall 1, opposite the TVs: reflect Wall 2 across x = -halfW (x' = -x - 2*halfW),
+  // clipped strictly to the mirror rectangles via stencil 2 (see roomSolids). (Floor is matte concrete: no reflection.)
   const mirrored = new THREE.Points(geo, new THREE.ShaderMaterial({ ...pointsParams,
     uniforms: { ...material.uniforms, uDim: { value: CFG.mirrorDim } },
     stencilWrite: true, stencilRef: 2, stencilFunc: THREE.EqualStencilFunc }));
@@ -162,9 +168,11 @@ export function createWeb(renderer) {
     count: COUNT,
     // one step: the walker's wind, memory, the simulation (call with renderer.xr off: its own camera)
     update(dt, time, walking) {
-      // the walking visitor carries the particles along (body at chest height); standing still, not at all
+      // Walk-by wind: place the visitor's body at chest height (1.3 m) and use horizontal speed only (ignoring
+      // jumps/head-bob). Normalising velocity to windShift * k and gating with smoothstep gives a consistent,
+      // readable sweep even during slow VR steps, while staying zero when standing still.
       vu.uWalker.value.set(player.pos.x, 1.3 * k, player.pos.z, vu.uWalker.value.w);
-      const speed = Math.hypot(player.vel.x, player.vel.z);   // along the floor (not a jump or a nod)
+      const speed = Math.hypot(player.vel.x, player.vel.z);
       vu.uWalkerVel.value.copy(player.vel).setY(0).setLength(CFG.windShift * k);
       vu.uWindK.value = walking ? CFG.windK * THREE.MathUtils.smoothstep(speed, CFG.windFrom * k, 3 * CFG.windFrom * k) : 0;
       updateMemory(dt);

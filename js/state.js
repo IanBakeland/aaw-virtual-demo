@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 
-// Shared, mutable state read by several modules.
-export const nodes = [];                 // one per material, built in main.js
+// Shared, mutable state read and written by several modules (walk, xr, room, web, sound, main).
+// Keeping these objects here avoids circular imports and prevents per-frame allocations.
+export const nodes = [];                 // one per material spot, populated by sim/web.js layout()
 
 // The visitor's hands: the mouse is hand 0; in VR (xr.js) the left and right hand. Only the touch wall
 // answers a hand (main.js: aimHand), so active means: on the touch wall.

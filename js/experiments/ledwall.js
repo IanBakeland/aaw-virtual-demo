@@ -42,12 +42,13 @@ const ledMaterial = map => new THREE.ShaderMaterial({
       vec3 soft = tex(vUv), col = soft;
       if (led > 0.5 && !(split > 0.5 && vUv.x < 0.5)) {
         vec2 g = vUv * res, f = fract(g) - 0.5;
-        vec3 c = tex((floor(g) + 0.5) / res) * 2.2;   // the LED: the image at its centre, bright
-        float px = max(fwidth(g.x), fwidth(g.y)), r = 0.32;          // LEDs per screen pixel; dot radius (of a cell)
+        vec3 c = tex((floor(g) + 0.5) / res) * 2.2;   // sample once per LED cell centre, boosted to offset black gaps
+        // fwidth(g) measures how many LEDs span one screen pixel: used to anti-alias each circular dot up close,
+        // and to blend smoothly into the area-weighted average (π·r² fill factor) at distance to prevent moiré
+        float px = max(fwidth(g.x), fwidth(g.y)), r = 0.32;
         float dotM = 1.0 - smoothstep(r - px * 0.75, r + px * 0.75, length(f));
         vec3 off = vec3(0.006), black = vec3(0.0015);                 // an unlit LED, the panel between them
         col = mix(black, off + c, dotM);
-        // far off, many LEDs share a pixel: their average (the image × how much of the panel is LED)
         col = mix(col, mix(black, off + soft * 2.2, 3.14159 * r * r), smoothstep(0.35, 1.1, px));
       }
       gl_FragColor = vec4(col, 1.0);
@@ -136,7 +137,8 @@ $('views').onclick = e => {
 };
 controls.addEventListener('start', () => { anim = null; for (const x of $('views').children) x.setAttribute('aria-pressed', 'false'); });
 
-// distance from the eye to each LED wall (its rectangle), the nearest decides the verdict
+// Exact 3D distance from the camera to the nearest point on an LED wall's rectangle (in its local space),
+// so the viewing-distance verdict (standard ~1 m per mm of pixel pitch) stays accurate even off to the side.
 const tmp = new THREE.Vector3();
 const distTo = m => {
   const p = m.worldToLocal(tmp.copy(camera.position)), g = m.geometry.parameters;

@@ -13,6 +13,8 @@ const PAD = [73.42, 110.0, 146.83, 185.0, 220.0, 329.63];   // open D chord for 
 export const sound = { ctx: null, on: false, calm: false, master: null, bus: null, padFilter: null, pads: [], voices: [] };
 
 const makePanner = ctx => new PannerNode(ctx, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 1, rolloffFactor: 0.8 });
+// Updates a 3D PannerNode's position. Falls back to the legacy setPosition() on older Safari builds
+// that lack AudioParam positionX/Y/Z. Smooths changes with setTargetAtTime to prevent audible clicks.
 function setPos(p, [x, y, z], t, immediate = false) {
   if (!p.positionX) { p.setPosition(x, y, z); return; }
   for (const [param, v] of [[p.positionX, x], [p.positionY, y], [p.positionZ, z]]) {
@@ -25,12 +27,14 @@ const toAudio = v => [v.x / CFG.unitsPerMetre, v.y / CFG.unitsPerMetre, v.z / CF
 function initSound() {
   const ctx = new AudioContext();
   sound.ctx = ctx;
+  // DynamicsCompressor at the output prevents clipping when several chimes and drone voices overlap
   const comp = ctx.createDynamicsCompressor();
   comp.connect(ctx.destination);
   const master = new GainNode(ctx, { gain: 0 });
   master.connect(comp);
 
-  // long, soft reverb from a generated impulse response
+  // Procedural 6 s corridor reverb: white noise shaped by a power-3.5 decay curve, fed into a ConvolverNode
+  // alongside a dry path so we get a spacious room tail without loading external impulse-response audio files
   const len = ctx.sampleRate * 6, ir = ctx.createBuffer(2, len, ctx.sampleRate);
   for (let c = 0; c < 2; c++) {
     const d = ir.getChannelData(c);
@@ -63,7 +67,8 @@ function initSound() {
       r: 2 + Math.random() * 2, y: (Math.random() - 0.5) * 1.5 });
   });
 
-  // soft pink noise for the swarm's "air"
+  // Soft pink noise (-3 dB/octave) for the swarm's "air", using Paul Kellet's 3-pole filter approximation
+  // so it sounds warm and breathy instead of harsh white-noise hiss
   const nb = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate), nd = nb.getChannelData(0);
   let b0 = 0, b1 = 0, b2 = 0;
   for (let i = 0; i < nd.length; i++) {
@@ -88,11 +93,12 @@ function initSound() {
   });
 }
 
+// AudioContext is created lazily on the first user gesture (N key or VR button) so browsers don't block autoplay
 export async function toggleSound() {
   if (!sound.ctx) initSound();
   const ctx = sound.ctx, t = ctx.currentTime;
   sound.on = !sound.on;
-  sound.master.gain.cancelScheduledValues(t);
+  sound.master.gain.cancelScheduledValues(t);   // abort any in-progress fade before starting the new one
   if (sound.on) { await ctx.resume(); setVolume(1.2); }
   else sound.master.gain.setTargetAtTime(0, t, 0.4);
 }
@@ -147,6 +153,8 @@ export function chime(cat, pos, gain = 1) {
     const o = new OscillatorNode(ctx, { frequency: f * m }), g = new GainNode(ctx, { gain: 0 });
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(a * gain, t + 0.02);
+    // Exponential ramps cannot target 0 in Web Audio (throws RangeError), so decay to 0.0001;
+    // higher partials decay faster (1 - k * 0.15) just like real struck wood, stone, or metal
     g.gain.exponentialRampToValueAtTime(0.0001, t + decay * (1 - k * 0.15));
     o.connect(g).connect(pan);
     o.start(t); o.stop(t + decay + 0.5);

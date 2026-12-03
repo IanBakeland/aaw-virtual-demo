@@ -85,11 +85,14 @@ const BLOCKERS = [
   blocker(new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, ROOM.H, 0),
     p => (Math.abs(p.x) <= ROOM.halfW && Math.abs(p.z) <= ROOM.front) || (inEntrance(p) && Math.abs(p.z) <= ROOM.entW / 2)),
 ];
+// Analytical ray-plane picking instead of Three.js mesh raycasting: fast, exact, and unaffected by
+// merged geometry or wavy curtain folds. BLOCKERS stop rays from reaching through entrance walls or ceilings.
 export function pick(x, y, lift, out) {
   ray.setFromCamera(ndc.set(x, y), camera);
   return pickRay(ray.ray, lift, out);
 }
-// the same for any ray in the world (a hand's pointing ray in VR, xr.js)
+// Intersects any world-space ray (mouse camera ray or VR hand ray) against interactive screens, returning
+// the nearest hit lifted off the surface by `lift`, or null if blocked or missed.
 export function pickRay(r, lift, out) {
   let best = Infinity, bs = null;
   for (const s of Object.values(SURF)) {
@@ -125,6 +128,8 @@ export const view = { i: 0 };
 // Touchpad orbit on top of the current view: turn around what it looks at (yaw, pitch) and zoom
 export const orbit = { yaw: 0, pitch: 0, zoom: 1 };
 
+// Computes camera positions and reference distances for every view based on the current viewport aspect.
+// tx and ty are the half-frame tangents (scaled by fitMargin), so d = max(w/2/tx, h/2/ty) frames any w×h screen cleanly.
 export function fitCamera(aspect) {
   const ty = Math.tan(THREE.MathUtils.degToRad(CFG.fov / 2)) / CFG.fitMargin, tx = ty * aspect;
   camera.aspect = aspect;
@@ -156,8 +161,9 @@ export function fitCamera(aspect) {
 }
 
 // Glide toward the current view, turned by the orbit (dt = Infinity jumps straight there).
-// The camera stays between the walls and above the mirror, so picking a wall keeps working.
-// Walking: the camera is the visitor's eyes; it glides there when switching views, then follows directly.
+// The camera stays between the walls and above the floor, so picking a wall keeps working.
+// Walking: uses YXZ Euler order (yaw around world Y first, then local pitch) to avoid unwanted roll;
+// glides to eye position when switching views, then locks onto player.pos while smoothing mouse look.
 const look = new THREE.Matrix4(), sph = new THREE.Spherical(), want = new THREE.Vector3(), wantQ = new THREE.Quaternion();
 const eyes = new THREE.Euler(0, 0, 0, 'YXZ');
 let arrived = false, lastView = -1;
@@ -216,6 +222,7 @@ export function roomSolids(anisotropy = 8) {
     }
     return set;
   };
+  // polygonOffset nudges coplanar layers (walls, frames, screens, floor paint) slightly in depth to prevent z-fighting
   const behind = (factor, units) => ({ polygonOffset: true, polygonOffsetFactor: factor, polygonOffsetUnits: units });
   const mats = {
     wall: new THREE.MeshStandardMaterial({ ...tex(plaster(), CFG.wallTile, CFG.wallTile * 3.9), metalness: 0,
@@ -339,6 +346,8 @@ export function roomSolids(anisotropy = 8) {
   // The roof: flat side ceilings either side of a translucent barrel vault down the middle (daylight, or
   // covered for the event, CFG.skylightCovered), its
   // arched ribs every 1.5 m, white steel beams along its edges and across the corridor every beamEvery metres
+  // Barrel-vault geometry: given chord width `sky` and arch height `rise`, the intersecting-chords theorem
+  // gives circle radius r = (w²/4 + rise²) / (2·rise) and half-angle al = asin(w / 2r).
   const sky = CFG.skylightW * k, rise = CFG.skylightRise * k;
   const r = (sky * sky / 4 + rise * rise) / (2 * rise), al = Math.asin(sky / 2 / r), cy = H - r * Math.cos(al);
   box(-w - t, -sky / 2, H, H + t, -f, f, mats.ceiling); box(sky / 2, w + t, H, H + t, -f, f, mats.ceiling);

@@ -105,9 +105,11 @@ export function createLights(renderer, scene, { fixtures, ledColor }) {
     precompile: () => ceiling.precompile(),
     // calm: emergency mode (0 or 1)
     update(dt, calm) {
+      // Re-rank fixtures at ~3 Hz (every 0.3 s) instead of every frame. In Three.js the camera looks down its
+      // local -Z axis, so multiplying matrixWorld column 2 by -8 places `focus` 8 world units ahead of the viewer.
       if ((pickIn -= dt) <= 0) {
         pickIn = 0.3;
-        focus.setFromMatrixColumn(camera.matrixWorld, 2).multiplyScalar(-8).add(camera.position);   // a little ahead of you
+        focus.setFromMatrixColumn(camera.matrixWorld, 2).multiplyScalar(-8).add(camera.position);
         ceiling.assign([...fixtures].sort((a, b) => a.distanceToSquared(focus) - b.distanceToSquared(focus))
           .slice(0, CFG.ceilingLights).map(p => ({ key: p, color: warm,
             intensity: CFG.ceilingIntensity * (calm ? 3 : CFG.houseLights),   // off during the event, bright in an emergency

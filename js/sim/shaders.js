@@ -1,5 +1,7 @@
 // ─── GLSL: GPU simulation and particle rendering ───────────────────────────
 
+// Ashima 3D simplex noise + curl noise via central finite differences of 3 offset noise fields.
+// Curl noise is divergence-free, so particles swirl organically without clumping into sinks or sources.
 const NOISE = /* glsl */`
 vec3 mod289(vec3 x){return x-floor(x*(1.0/289.0))*289.0;}
 vec4 mod289(vec4 x){return x-floor(x*(1.0/289.0))*289.0;}
@@ -81,10 +83,10 @@ void main(){
   f += wd * carry * uWind.x;
 
   v += f * uDt;
-  v *= exp(-uDrag * uDt);
+  v *= exp(-uDrag * uDt);     // frame-rate independent exponential damping
   float sp = length(v);
   if (sp > uMaxSpeed) v *= uMaxSpeed / sp;
-  v -= uN2 * dot(v, uN2);     // move only within the wall
+  v -= uN2 * dot(v, uN2);     // project velocity onto Wall 2's plane so particles never drift off the TVs
   gl_FragColor = vec4(v, 0.0);
 }`;
 
@@ -116,11 +118,12 @@ varying vec3 vColor;
 varying float vAlpha;
 void main(){
   vec4 P = texture2D(tPos, ref), V = texture2D(tVel, ref), H = texture2D(tHome, ref);
-  // own material spot (memory, glow, category, partner) and its partner of a neighbouring category
+  // tNodes is a 2-row DataTexture: v = 0.25 samples row 0 (mem, heat, category, partner),
+  // v = 0.75 samples row 1 (world position). Exact texel centres prevent row-bleeding.
   vec4 S = texture2D(tNodes, vec2((H.w + 0.5) / uNodes, 0.25)), Q = texture2D(tNodes, vec2((S.a + 0.5) / uNodes, 0.25));
   vec3 A = texture2D(tNodes, vec2((H.w + 0.5) / uNodes, 0.75)).xyz, AB = texture2D(tNodes, vec2((S.a + 0.5) / uNodes, 0.75)).xyz - A;
   float mem = S.r, glow = S.g;
-  // materials blend: the further a particle has drifted toward the neighbouring category, the more it takes its colour
+  // Project particle onto segment A→B (own node → neighbour of another category) to blend colours across filaments
   float bl = smoothstep(0.0, 1.0, clamp(dot(P.xyz - A, AB) / max(dot(AB, AB), 1e-4), 0.0, 1.0));
   vec3 base = mix(uCatColor[int(S.b + 0.5)], uCatColor[int(Q.b + 0.5)], bl);
   // fake volumetric light: particles flowing toward the light are lighter, others sink toward the background
@@ -138,7 +141,8 @@ void main(){
                      uSize * uPR * 4.0);                  // close to the camera: grain, not blobs
   float fog = smoothstep(uFog.x, uFog.y, -mv.z);             // far particles fade into the room
   vAlpha = mix(0.85, 0.4, fog) * uDim * (1.0 - 0.75 * uCalm) * uAlpha;
-  // only what lands on a TV is shown: the nearest TV (outer or inner of its pair), a hard edge
+  // Clip particles cleanly to the 4 TV frames using a 2D signed-distance box test.
+  // Because the two pairs are mirrored around z = 0, abs(P.z) lets us check both halves with just uScreen.x/y.
   float outside = max(min(abs(abs(P.z) - uScreen.x), abs(abs(P.z) - uScreen.y)) - uScreen.z,
                       abs(P.y - (uScreenY.x + uScreenY.y) * 0.5) - (uScreenY.y - uScreenY.x) * 0.5);
   vAlpha *= 1.0 - smoothstep(0.0, 0.04, outside);
@@ -204,7 +208,9 @@ Form form(int k){
 }
 float formPid(Form f, uint id, uint salt){ return rnd(id, salt) < f.blendB ? f.pidB : f.pid; }
 vec2 toLocal(Form f, vec2 p){ return (transpose(f.rot) * (p - f.c)) / (f.st * f.r); }
-float formW(int k, vec2 p, float d2min, int own){   // how strongly form k holds point p
+// Gaussian influence weight of form k at point p. Subtracting d2min (the closest form's squared distance)
+// before exp() avoids float underflow to 0 when p is far from all forms (same trick as softmax/log-sum-exp).
+float formW(int k, vec2 p, float d2min, int own){
   vec2 l = toLocal(form(k), p);
   return exp(-0.5 * (dot(l, l) / (SIGMA * SIGMA) - d2min)) * (k == own ? 1.5 : 1.0);
 }
@@ -251,6 +257,8 @@ vec4 formationPoint(uint id, uint ku, vec4 T, float pid, float t, float loose, o
   tuv = mirrorUV(0.5 + (local - shapeOff) / (2.0 * R * 1.5));
   return vec4(T.xy + local, 0.0, fringe);
 }
+// Ridged-noise height field and finite-difference normal shading: gives the particle sheet sculptural
+// light/shadow folds and darkened crevices without needing real mesh geometry or scene lights.
 float foldHeight(vec2 q, float t){
   float r1 = 1.0 - abs(sn(vec3(q * 1.5, t * 0.035 + 5.0))), r2 = 1.0 - abs(sn(vec3(q * 3.4 + 3.3, t * 0.05)));
   return 0.65 * r1 * r1 + 0.35 * r2 * r2;
@@ -414,13 +422,16 @@ void main(){
   col *= shade.x;
   pos3.z += (shade.y - 0.45) * depth * 0.25;
   col *= mix(1.0, 1.18, formE);
+  // Perspective compensation: scaling XY by (camD - z) / camD cancels out camera perspective foreshortening,
+  // so particles can drift forward/back in Z for parallax without distorting the product photo's silhouette.
   float camD = max(uVol.z, 1.0);
-  pos3.xy *= (camD - pos3.z) / camD;     // keep each particle on its spot in the image while it moves in depth
+  pos3.xy *= (camD - pos3.z) / camD;
   size *= clamp(1.0 + pos3.z * 0.35, 0.7, 1.3);
   alpha *= clamp(1.0 + min(pos3.z, 0.0) * uVol.y, 0.25, 1.0);
   vec4 targetCol = vec4(col, alpha);
 
-  // ── glsl_sim: a slow, soft, damped spring toward the target ──
+  // ── glsl_sim: damped harmonic oscillator (a = (target - p)·w² - v·2ζw) toward the target ──
+  // Each particle gets a slightly different natural frequency w so they arrive organically, not in lockstep.
   if (uWall.z > 0.5) { oP = vec4(pos3, size); oV = vec4(0.0); oC = targetCol; return; }
   vec3 p = prevP.xyz, v = prevV.xyz;
   float dt = clamp(uSim.x, 0.0, 1.0 / 30.0);
@@ -445,7 +456,8 @@ void main(){
   oC = mix(prevC, targetCol, kc);
 }`;
 
-// each particle: a tiny lit sphere (glsl_sphere × pointsprite_points), a fixed size in pixels
+// Each particle is drawn as a lit sphere (glsl_sphere × pointsprite_points) of fixed pixel size.
+// gl_VertexID + texelFetch avoids storing a UV lookup attribute for all 160k points.
 export const wallPointsVertex = /* glsl */`
 uniform sampler2D tP, tC;
 uniform float uN, uPx;
@@ -460,6 +472,7 @@ void main(){
 export const wallPointsFragment = /* glsl */`
 varying vec4 vC;
 void main(){
+  // Reconstruct a 3D hemisphere normal (x, y, sqrt(1 - r²)) on the 2D point sprite for cheap lit-sphere shading
   vec2 p = vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y) * 2.0 - 1.0;
   float r = length(p);
   vec3 n = vec3(p, sqrt(max(1.0 - r * r, 0.0)));
@@ -468,7 +481,8 @@ void main(){
   gl_FragColor = vec4(vec3(c) * vC.rgb, (1.0 - smoothstep(0.86, 1.0, r)) * vC.a);
 }`;
 
-// the screen showing it, with the colour grade (glsl_grade): raw values, as TouchDesigner sends them out
+// Screen display pass with colour grade (glsl_grade): exposure, vibrance (boosts muted colours more than
+// already-saturated ones), warmth tint, and smoothstep S-curve contrast. Outputs raw display values like TD.
 export const wallScreenVertex = /* glsl */`
 uniform vec4 uRect;   // the part of the image on this screen: u0, v0, du, dv
 varying vec2 vUv;
