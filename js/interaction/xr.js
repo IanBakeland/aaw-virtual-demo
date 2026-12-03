@@ -74,9 +74,9 @@ export function createXR(renderer, scene, { onStart, onEnd, onEnter }) {
     if (matchMedia('(display-mode: standalone)').matches || new URLSearchParams(location.search).has('app')) {
       onEnter();
       navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking', 'layers'] })
-        .then(s => renderer.xr.setSession(s)).catch(() => { });
+        .then(s => renderer.xr.setSession(s)).catch(() => {});
     }
-  }).catch(() => { });
+  }).catch(() => {});
 
   renderer.xr.addEventListener('sessionstart', () => {
     rig.position.set(player.pos.x, 0, player.pos.z);   // step in where you were, looking the same way
