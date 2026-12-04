@@ -37,7 +37,10 @@ EOF
     sips -z $s $s "$HERE/icons/icon-512.png" --out "$SP/i.iconset/icon_${s}x${s}.png" >/dev/null
     sips -z $((s * 2)) $((s * 2)) "$HERE/icons/icon-512.png" --out "$SP/i.iconset/icon_${s}x${s}@2x.png" >/dev/null
   done
-  iconutil -c icns "$SP/i.iconset" -o "$APP/Contents/Resources/applet.icns" && touch "$APP"
+  iconutil -c icns "$SP/i.iconset" -o "$APP/Contents/Resources/applet.icns"
+  # the new icon breaks osacompile's signature, and an unsigned app doesn't start on Apple silicon: sign it again
+  # (ad hoc; Desktop files carry extended attributes that codesign refuses, so clear those first)
+  xattr -cr "$APP" && codesign --force --deep -s - "$APP" && touch "$APP"
   rm -rf "$SP"
   echo "On the Desktop: Quest Cast. (Log: ~/Library/Logs/quest-mirror.log)"
   exit 0
@@ -45,11 +48,13 @@ fi
 
 note() { echo "$1" >&2; osascript -e "display notification \"$1\" with title \"Quest Cast\"" >/dev/null 2>&1; }
 usb() { "$ADB" -d get-state >/dev/null 2>&1; }
+# adb connect to an address from another network hangs for minutes: give it 3 s (macOS has no `timeout`)
+link() { "$ADB" connect "$1:5555" >/dev/null 2>&1 & c=$!; ( sleep 3; kill $c 2>/dev/null ) & wait $c 2>/dev/null; }
 # which Quest to record from (sets S); 1 when none can be reached right now
 connect() {
   if [ "$1" != usb ]; then
     IP=$(cat "$IPF" 2>/dev/null)
-    [ -n "$IP" ] && "$ADB" connect "$IP:5555" >/dev/null 2>&1
+    [ -n "$IP" ] && link "$IP"
     if [ -n "$IP" ] && "$ADB" -s "$IP:5555" get-state 2>/dev/null | grep -q '^device'; then S="-s $IP:5555"; return 0; fi
     if usb; then   # on the cable but not on Wi-Fi yet: switch it to Wi-Fi (restarts its debugging), remember it
       IP=$("$ADB" -d shell ip -f inet addr show wlan0 | awk '/inet /{sub(/\/.*/, "", $2); print $2}')
@@ -57,7 +62,7 @@ connect() {
         echo "$IP" > "$IPF"
         "$ADB" -d tcpip 5555 >/dev/null
         for i in 1 2 3 4 5 6 7 8 9 10; do
-          sleep 1; "$ADB" connect "$IP:5555" >/dev/null 2>&1
+          sleep 1; link "$IP"
           "$ADB" -s "$IP:5555" get-state 2>/dev/null | grep -q '^device' && { note "Wi-Fi on ($IP): the cable can go"; S="-s $IP:5555"; return 0; }
         done
       fi
