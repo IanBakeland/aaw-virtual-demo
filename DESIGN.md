@@ -13,7 +13,7 @@ This file explains them; it doesn't duplicate every number.
 3. **Reaction you cause yourself.** Walking past sweeps the particles along with you. Touching the wall
    gathers a material under your hand. The feedback is physical, not a UI widget.
 4. **It must look good idle.** With nobody there, it is still a living image.
-5. **Honest content.** Placeholder text is marked as placeholder. The product photos are shown without names or claims.
+5. **Honest content.** Placeholder text is marked as placeholder. The particle wall's library (photos, product names) is shown as in TouchWall, never with claims.
 
 ## 2. Colour
 
@@ -45,7 +45,8 @@ The dark theme follows A@W's black-and-white identity and matches the real corri
   by colour alone.
 - Particles are *not* tone-mapped: their colours stay exactly as chosen. The room (walls, floor, halls) is
   tone-mapped (ACES) so its highlights roll off softly.
-- No bloom, no glow, no gradient soup. The only gradient is the page background behind the canvas.
+- No gradient soup; the only gradient is the page background behind the canvas. Bloom and glow only inside the
+  particle wall, as TouchWall has them (its own image), never on the room or the UI.
 - The screens light the room in their own average colour (`lights.js`), so the corridor takes on the colour of what it shows.
 
 ## 3. Typography and UI
@@ -71,11 +72,10 @@ fonts, so nothing has to load.
 ## 4. Particles: identity per category
 
 A category is recognisable even in greyscale:
-- **Corridor web** (TVs): each material is a cloud, wider along the screen than up. A share of particles
-  (`CFG.filamentShare`, 40%) forms filaments to the nearest material of *another* category, and they change
-  colour along the way, so materials blend into each other.
-- **Material wall** (interactive screen, portal): the product photos become particle clouds that drift,
-  warp and cycle (`CFG.td`, as in the client's TouchDesigner project).
+- **Particle wall** (TVs, interactive screen, portal): TouchWall's particle system. The product photos become
+  particle clouds that drift, warp and cycle; product names glide through; a touched material is built from
+  particles in relief, its name hidden in it (`CFG.tw`, as in TouchWall). The TVs show it as one strip with
+  smaller forms; the portal with TouchWall's portal values (`CFG.walls`).
 - **Sound per category:** its own note in the drone and its own bell (wood short and warm, metal long and
   bright, glass high), in `materials.js`.
 
@@ -83,14 +83,13 @@ A category is recognisable even in greyscale:
 
 | What | How it moves | Tuning |
 |---|---|---|
-| Corridor web, idle | Slow folds like fabric, light turbulence on top, a spring back home | `fold`, `foldSpeed`, `flow`, `homeK` |
-| Walking past the TVs | A band where you are pushes the particles your way and carries them along, with a wake behind you | `wind*` |
-| Material wall, idle | Blobs drift and warp; the photo changes every 20 s | `td.*` |
-| Touch | The material under the hand gathers into its product formation (1.2 s); on release it dissolves (2.5 s) | `td.attack`, `td.release` |
+| Particle wall, idle | Blobs drift and warp; each changes photo every 12 s; names glide through | `tw.field`, `tw.concepts` |
+| Walking past the TVs | You are a weak touch on them: the particles part around you and follow | `wind*` |
+| Touch | The material under the hand is built from particles (2 s); two hands' materials get a bridge; on release it dissolves (4.5 s) | `tw.reveal`, `tw.connect`, `tw.touch` |
 | Camera between views | Eased, never cut | `updateView` |
 | Theme / emergency | Eased fades (screens, lights) | `lights.js` |
 
-Speeds are set so that nothing moves faster than a calm walk; the material wall's `response`/`damping` keep
+Speeds are set so that nothing moves faster than a calm walk; the particle wall's `response`/`damping` keep
 its reaction soft.
 
 ## 6. Interaction patterns
@@ -102,7 +101,7 @@ its reaction soft.
 - **The invitation appears only for whoever stands there** (within 3 m): a hand made of dots, a slowly
   widening ring, one line. It fades as soon as a hand is on the wall.
 - **The portal has no interaction**: it is only the particle system, as decided with the client.
-- **Feedback:** the formation itself (visual) and the material's bell (sound). Never a popup.
+- **Feedback:** the material built at the hand (visual) and the material's bell (sound). Never a popup.
 - **Emergency (E):** white light, screens dimmed, sound off, label "exits free". The installation steps aside.
 
 ## 7. Accessibility
@@ -120,8 +119,8 @@ its reaction soft.
 
 | Do | Don't |
 |---|---|
-| Add identity through shape, density, motion, sound | Add bloom, glow, flashing or decorative UI |
+| Add identity through shape, density, motion, sound | Add bloom or glow outside the particle wall, flashing or decorative UI |
 | Put new colours in `LC`/`THEMES`, new tuning in `CFG` | Hard-code colours or numbers in other files |
 | Keep text small, in the space where possible | Add explanatory text panels in the demo |
-| Mark placeholder content as placeholder | Show exhibitor names, products or claims as real |
-| Check both themes and the emergency mode after a visual change | Change the TouchDesigner wall's look independently of the original |
+| Mark placeholder content as placeholder | Invent exhibitors, products or claims |
+| Check both themes and the emergency mode after a visual change | Change the particle wall's look independently of TouchWall |

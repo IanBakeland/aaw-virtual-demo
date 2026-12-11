@@ -4,7 +4,6 @@ const params = new URLSearchParams(location.search);
 const VR = params.has('vr') || /OculusBrowser/.test(navigator.userAgent);
 export const CFG = {
   vr: VR,
-  size: +params.get('n') || (VR ? 132 : 368),   // particles on the corridor screens = size² ≈ 135k (?n=256 for slower machines; VR ≈ 17k)
   seed: 7,
   // room: the black corridor (see room.js), in metres
   gap: 4,               // distance between the walls
@@ -66,12 +65,10 @@ export const CFG = {
   xrScale: 1, teleportReach: 8,
   xrWalkSpeed: 5, xrRunSpeed: 12, xrTurn: 90,   // VR controllers: left stick walks, clicked in runs (m/s); right stick turns smoothly (degrees per second, full push)
   xrHand: '#f1d3bf', xrHandGlow: 0.18,   // your hand in VR: skin colour, how much it lights itself in the dark corridor
-  // walking past sweeps over the cloud with you: a band windAlong metres wide, where you are, moves along the
-  // wall with you, pushing its particles your way (windPush, world units/s²) and up to windShift metres along
-  // (windK: how strongly overall); away from the wall it fades over windReach metres. Any step counts the
-  // same (a slow step in VR too); below windFrom m/s you stand
-  windK: 1, windShift: 0.6, windPush: 8, windAlong: 1, windReach: 3, windFrom: 0.1,
-  windWake: 3,          // behind you the sweep trails this far (m): a wake, so it shows even when you pass fast
+  // walking past the TVs sweeps their particles along with you: you are a weak touch on them (TouchWall's hand
+  // wake) at the spot along the TVs where you are, as strong as windK, fading over windReach metres away from the
+  // wall. Below windFrom m/s you stand (no wake)
+  windK: 0.6, windReach: 3, windFrom: 0.1,
   // the room's surfaces and light (surfaces.js, room.js)
   wallTile: 2.4, floorTile: 3.1,   // metres per texture tile (detail); the colour variation repeats ~4× wider
   beamEvery: 6,         // metres between the beams under the corridor ceiling
@@ -81,37 +78,45 @@ export const CFG = {
   ceilingCone: 1.05,    // half-angle of their soft cone (radians)
   maxPixelRatio: 1.5,   // render resolution cap on high-DPI screens: the lit room is fill-heavy (2× ≈ 15% slower)
   exposure: 1.25,       // tone mapping (ACES) of the room's materials; the particles keep their own colours
-  pointSize: VR ? 3.2 : 2.3,   // (VR: 8× fewer particles, so each a little larger: the screens read as full)
-  // fluid: the web slowly folds like fabric (fold), with turbulence on top (flow)
-  fold: 1.1,            // how far the web folds away from its rest shape
-  foldScale: 0.33,      // size of the folds (smaller = bigger folds)
-  foldSpeed: 0.07,
-  noiseScale: 0.35,     // size of the turbulence swirls
-  noiseSpeed: 0.05,
-  flow: 0.4,            // strength of the turbulence
-  homeK: 3,           // pull back to the (folded) place in the web
-  drag: 2.2,
-  maxSpeed: 7,
-  filamentShare: 0.4,   // share of particles on the bridges between neighbouring categories
   // hands (only on the touch wall)
   handRadius: 1.3,      // world units: the ring drawn around a hand (I)
   handSmooth: 0.45,
   // the interactive screen is a touch wall: it reacts only to a real touch (metres)
   senseDist: 3,         // someone this close in front of it is sensed: the call to touch it appears in front of them
   touchReach: 3,        // walking: your hand reaches the wall from this far (eye to the spot touched); further away it's only seen
-  // the material wall (wall.js): the particle system of the TouchDesigner project AW_materiaalmuur.toe on the
-  // interactive screen (touched) and the portal's LED walls (only the particles). Its own units: metres.
-  // td: the custom parameters of particle_field and touch_input there, same names, same defaults
-  wallSize: +params.get('wn') || (VR ? 128 : 400),   // particles per wall = wallSize² (TouchDesigner: 400 000; VR ≈ 16k)
-  wallRes: VR ? 768 : 1280,      // width of its image (px; TouchDesigner renders 1280)
-  wallPointGain: VR ? 1.8 : 1,   // VR: 24× fewer particles, so each a little larger
+  // the particle wall (wall.js): TouchWall's particle system (a port of the designer's TouchDesigner project
+  // Particle_Web_Final.toe) on the interactive screen (touched), the portal's LED walls and the four corridor TVs
+  // (only the particles). Its own units: metres. Particles per wall = size² (TouchWall: 400 000 web + 480 000
+  // material); ?wn= sets the interactive screen's web, the others scale with it (?wn=256 for slower machines)
+  wallSize: +params.get('wn') || (VR ? 128 : 512),
+  walls: {   // per wall: web and material particles (share of wallSize), image width (px), its own TouchWall values
+    touch: { web: 1, reveal: 0.875, res: VR ? 768 : 1280 },
+    portal: { web: 0.875, reveal: 0, res: VR ? 768 : 1280,   // TouchWall's portal values (its config.portal)
+      tw: { field: { seed: 11 }, reveal: { size: 0.8, hands: 6 }, concepts: { textHeight: 0.14 } } },
+    corridor: { web: 0.75, reveal: 0, res: VR ? 1024 : 2560,  // the four TVs side by side, 7.5 × 1.06 m: smaller forms and words
+      tw: { field: { seed: 7, blobs: 8, blobSizeMin: 0.6, blobSizeMax: 0.85, drift: 0.3 }, reveal: { size: 0.8 },
+        concepts: { textHeight: 0.12 } } },
+  },
+  photoRes: VR ? 256 : 512,      // the library's photos and cut-outs (px; TouchWall 512), its volume maps half that
   wallStep: VR ? 1 / 50 : 0,     // walking, the wall you're near moves at most every so many s (VR: every other frame)
-  portalSeed: 11,                // the portal shows other forms than the touch wall
-  td: { seed: 4, blobs: 5, blobFraction: 0.93, blobSizeMin: 0.95, blobSizeMax: 1.4, warp: 0.7, edgeDust: 0.8, webAlpha: 0.06,
-    pointSize: 2.4, flowSpeed: 1, drift: 0.45, shimmer: 0.3, turbulence: 0.8, depth: 1.2, depthFog: 0.25, shading: 0.7,
-    cameraSway: 1.5, imageCycle: 20, response: 1, damping: 1, orbit: 0, freeFraction: 0.4,
-    vibrance: 0.6, contrast: 0.25, warmth: 0.04, exposure: 0.1, fov: 40,
-    radius: 0.45, attack: 1.2, release: 2.5, followLag: 0.25, matchDist: 0.8 },   // touch_input
+  wallFar: 0.12,                 // the walls you're not at: every so many s (~8 Hz)
+  wallAll: 1 / 30,               // overview and plan (all three in view): each every so many s
+  // TouchWall's config (src/shared/config.js), same names, same values. The TouchDesigner name is in its comments.
+  tw: {
+    field: { wallSizeX: 6.0, wallSizeY: 2.5, seed: 4, blobs: 6, blobFraction: 0.88, blobSizeMin: 1.2, blobSizeMax: 1.7,
+      warp: 0.7, edgeDust: 0.8, webAlpha: 0.26, pointSize: 3.8, flowSpeed: 1.0, drift: 0.45, shimmer: 0.3, turbulence: 0.8,
+      depth: 0.15, depthFog: 0.1, shading: 0.7, cameraSway: 0.0, imageCycle: 12, response: 1.0, damping: 0.65, orbit: 0.0,
+      freeFraction: 0.4, filaments: 40, streamAmount: 0, streamSpeed: 0.35, filamentGlow: 0.4, edgeFray: 0.7,
+      vibrance: 0.8, contrast: 0.25, warmth: 0.04, exposure: 0.1, bloom: 0.35, photoBackground: 0.35, photoContrast: 1 },
+    physics: { flow: 0.25, repulsion: 0.3, wake: 1.0 },
+    reveal: { on: true, size: 1.7, hands: 4, lift: 0.3, relief: 0.06, tremble: 0.002, pointSize: 1.9, formTime: 2,
+      travel: 1, reach: 2.2, release: 4.5, tapHold: 7, tilt: 20, organic: 0.1, density: 0.05, hidden: 0.06,
+      hiddenRhythm: 16, backing: 0.6, volume: 0.9, volumeDepth: 0.25 },
+    connect: { on: true, grow: 3.5, fade: 3, distance: 7 },
+    concepts: { on: true, textHeight: 0.24, speed: 0.15, opacity: 0.55, ownOpacity: 0.85, tint: 0.45, ambientGap: 9, halo: 0.3 },
+    touch: { radius: 0.45, attack: 1.2, release: 2.5, followLag: 0.25, matchDist: 0.8 },
+    fov: 40,   // cam_wall: horizontal, degrees
+  },
   touchNear: 0.3, touchDepth: 0.04,   // VR: a fingertip this close to the wall stirs it, this close (or through it) touches
   pokeReach: 0.55,      // VR hand tracking: pointing at the touch wall (within touchReach) and reaching your fingertip this far out from your head touches it
   // collective memory
@@ -122,12 +127,11 @@ export const CFG = {
 };
 
 // Themes: dark (noir d'ivoire) or light (blanc ivoire), after A@W's black & white identity.
-// shadow: what particles fade into · light: highlight colour · ink: lines on the overlay (r,g,b)
-// shadowMix: how far shadows sink into the background · boost: brightness of the lit side
+// ink: lines on the overlay (r,g,b)
 export const THEMES = {
   // room: the interior's surfaces (walls carry the projection, the corridor floor is the mirror) and fog
-  dark:  { shadow: '#18181e', light: '#f7f2e4', ink: '236,230,211', shadowMix: 0.2, boost: 1.3,
-           room: { wall: '#3a3a40', ceiling: '#d6d3cb', floor: '#7f7e79', fixture: '#ffffff', fog: '#141418', skin: '#b8a796' } },
-  light: { shadow: '#23232b', light: '#f7f2e4', ink: '35,35,43', shadowMix: 0.35, boost: 1.0,
-           room: { wall: '#ebe5d2', ceiling: '#e3dfd6', floor: '#9c9a94', fixture: '#ffffff', fog: '#e4ddc9', skin: '#c9a88e' } },
+  dark:  { ink: '236,230,211',
+           room: { wall: '#3a3a40', ceiling: '#d6d3cb', floor: '#7f7e79', fixture: '#ffffff', fog: '#141418' } },
+  light: { ink: '35,35,43',
+           room: { wall: '#ebe5d2', ceiling: '#e3dfd6', floor: '#9c9a94', fixture: '#ffffff', fog: '#e4ddc9' } },
 };

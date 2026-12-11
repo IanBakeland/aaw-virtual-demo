@@ -24,11 +24,11 @@ drift, blend into each other and respond to visitors.
 | Element | What it does |
 |---|---|
 | **Corridor** (40 × 4 m, 5 m high) | Dark: black velvet curtains, matte concrete floor with a zebra crossing, covered skylight. Entrance and emergency exit in the middle; both ends and the middle stay free (emergency routes). |
-| **Four 85" TVs** on the exit wall, two pairs | The *corridor web*: 132 material clouds in 7 categories, linked by filaments. Walking past sweeps the particles along with you. |
+| **Four 85" TVs** on the exit wall, two pairs | The *particle wall* as one strip over the four TVs: product photos as drifting particle clouds, product names floating through. Walking past sweeps the particles along with you. |
 | **Four mirrors** opposite the TVs | Reflect the TVs and the LED lines. |
 | **White LED lines** in the floor | Along the zebra crossing; broken at the entrance so the way in stays open. They cast real light. |
-| **Interactive screen** (7 × 3 m), in the hall beyond one end | The *material wall*: product photos as particle clouds (a port of the client's TouchDesigner project). Touch it within 3 m and the material under your hand gathers into a product formation; let go and it dissolves. A calm "put your hand on the screen" invitation appears in front of whoever stands within 3 m. |
-| **LED portal** (3 × 2.5 × 3 m tunnel), in the hall beyond the other end | The same material wall, flowing around both LED walls, mirrored in its foil ceiling. No interaction: only the particle system. |
+| **Interactive screen** (7 × 3 m), in the hall beyond one end | The *particle wall*: TouchWall's particle system (a port of the designer's TouchDesigner project `Particle_Web_Final.toe`), product photos as particle clouds with product names drifting through. Touch it within 3 m and the material under your hand is built from particles, in relief, with its name hidden in it; two hands' materials are linked by flowing bridges; let go and it dissolves. A calm "put your hand on the screen" invitation appears in front of whoever stands within 3 m. |
+| **LED portal** (3 × 2.5 × 3 m tunnel), in the hall beyond the other end | The same particle wall (TouchWall's portal values), flowing around both LED walls, mirrored in its foil ceiling. No interaction: only the particle system. |
 | **Two exhibition halls** | Low-detail context (stands, bars, seminar room) traced from the fair's floor plan, so the installation is seen in place. |
 | **Sound** (optional) | A generated, spatial ambience; each material category has its own note and bell. |
 | **Emergency mode** | Tube lights on, screens dimmed, sound off: shows the installation can step aside. |
@@ -39,8 +39,8 @@ drift, blend into each other and respond to visitors.
 |---|---|---|
 | **JavaScript (ES modules)**, HTML, CSS | All code; no build step | Runs directly in any modern browser and in the Quest Browser; nothing to install or compile. |
 | **[three.js](https://threejs.org) 0.160** (from a CDN via an importmap) | 3D scene, materials, lights, WebXR | The standard WebGL library: mature, well documented, has WebXR and GPU-compute helpers built in. |
-| **`GPUComputationRenderer`** (three.js addon) | Simulates the corridor particles on the GPU | ~135 000 particles at 60+ fps: impossible on the CPU in JavaScript. |
-| **WebGL 2 + GLSL** | All shaders (`js/sim/shaders.js`) | Float render targets, multiple render targets and texture arrays for the material wall. |
+| **Multiple render targets** (WebGL 2) | Simulates the particles on the GPU: one pass writes position, velocity and colour | ~900 000 particles over three walls at 60+ fps: impossible on the CPU in JavaScript. |
+| **WebGL 2 + GLSL** | All shaders (`js/sim/shaders.js`) | Float render targets, multiple render targets and texture arrays for the particle wall. |
 | **WebXR** (through `renderer.xr`) | VR in the Quest Browser: head tracking, hand tracking, controllers | Same code as desktop: no separate app or engine. |
 | **Web Audio API** | Generated spatial sound (no audio files) | Optional ambience, positioned in 3D (HRTF). |
 | **Service worker + web manifest** | Installable, works offline once loaded (https only) | The Quest app keeps running without Wi-Fi at the fair. |
@@ -64,7 +64,7 @@ One page, one scene, one frame loop. Two independent GPU particle systems feed t
         ┌───────────────────────────┬──────────────────────────┼─────────────────────────┬─────────────────────┐
    js/scene/                   js/sim/                    js/interaction/            js/sound.js         shared
    room · surfaces · halls     web.js   (corridor TVs)     walk.js  (keys, mouse)     ambience, bells     config.js  (all tuning)
-   leds · lights               wall.js  (material wall)   xr.js    (VR, hands)                            materials.js (all data)
+   leds · lights               wall.js  (particle wall)   xr.js    (VR, hands)                            materials.js (all data)
    = the 3D space              shaders.js (all GLSL)       hand.js · touchwall.js                         state.js (hands, player)
 ```
 
@@ -74,9 +74,9 @@ One page, one scene, one frame loop. Two independent GPU particle systems feed t
 2. **Look**: the camera follows the visitor or glides to the selected view (`room.js`).
 3. **Aim**: the mouse, or each VR hand, is cast as a ray through `pick()`. Only the interactive screen answers a hand (`state.hands`).
 4. **Simulate** (on the GPU):
-   - **Corridor web** (`web.js`): per particle a velocity pass and a position pass: spring to its home, folding noise, the visitor's sweep.
-   - **Material walls** (`wall.js`): one pass per wall writes position, velocity and colour at once (multiple render targets), then the particles are drawn into the wall's own image. The screens show that image through a colour grade, as TouchDesigner does.
-5. **Render**: the room, the particles, the mirrors and the portal foil (stencil masks), then the visitor's hand in a second pass.
+   - **Particle walls** (`wall.js`, three of them: interactive screen, TVs, portal): TouchWall's chain on WebGL. Per wall the web's particles (one pass writes position, velocity and colour, multiple render targets) are drawn into the wall's own image, colour graded; the product names, the materials at the hands (only while touched), bloom and the particle density for the next frame's repulsion follow. The screens show that image. Which material a hand shows, the bridges and the words: TouchWall's own logic (`sim/tw/`).
+   - The wall you're at steps every frame, the others at ~8 Hz (`CFG.wallFar`).
+5. **Render**: the room, the particles, the mirrors and the portal foil (stencil masks).
 6. **Sound and overlay**: the listener follows the camera; the hint and the hand rings are drawn on a 2D canvas.
 
 **How the parts communicate:** modules export small factory functions (`createWeb`, `createWall`,
@@ -93,14 +93,15 @@ css/style.css         all styles of the demo page
 js/
   main.js             entry: builds the scene, input → hands, keys, views, overlay, frame loop
   config.js           CFG: every tuning value (sizes, counts, forces, lights, VR profile) + THEMES
-  materials.js        ALL content: categories, colours (Le Corbusier), bells, placeholder materials, photos
+  materials.js        ALL content: categories, colours (Le Corbusier), bells, placeholder materials, group → bell
   state.js            shared state: the visitor (player), the hands, the material spots (nodes)
   utils.js            seeded random, clamp, setMsg (the on-page message)
   sound.js            Web Audio ambience and the material bells
   sim/
-    web.js            the corridor TVs' particle system (layout, GPU simulation, points, mirror copy, memory)
-    wall.js           the material wall: port of TouchDesigner's AW_materiaalmuur.toe (own sim + image)
-    shaders.js        all GLSL of both systems
+    web.js            the corridor TVs: the particle wall over the four TVs, mirror copies, walker's wake, memory
+    wall.js           the particle wall: TouchWall's particle system on WebGL (own sims + image chain)
+    shaders.js        all GLSL (WGSL of TouchWall translated)
+    tw/               TouchWall's own JS logic: library, materials, links, words, touch slots, hand data
   scene/
     room.js           the corridor: geometry, screens, mirrors, portal, ray picking, camera views
     surfaces.js       procedural textures (plaster, ceiling panels, concrete, hall surfaces)
@@ -110,11 +111,11 @@ js/
   interaction/
     walk.js           first-person walking: keys, pointer lock, mouse look, collision
     xr.js             VR: headset camera, hand rays + pinch, fingertips, controllers, teleport
-    hand.js           the procedural hand (desktop: on screen; VR: on controllers)
+    hand.js           the procedural hand on the VR controllers (no hand on screen on desktop)
     touchwall.js      the "put your hand on the screen" invitation on the interactive screen
   experiments/
     ledwall.js        script of ledwall.html
-photos/               the material wall's 20 product photos (from the client's TouchDesigner project)
+photos/               TouchWall's product library: photos, cut-outs, volume maps, names (CSV)
 icons/, manifest.webmanifest, sw.js   installable app: icon, name, offline cache
 quest-app/            builds the Quest app (Bubblewrap): build.sh, twa-manifest.json
 quest-mirror.sh       live view of the Quest wearer's eye on the Mac
@@ -150,8 +151,7 @@ cd aaw-virtual-demo
 
 | Parameter | Effect |
 |---|---|
-| `?n=256` | corridor particles = n² (default 368 → 135k; 256 → 66k for slower machines) |
-| `?wn=200` | material wall particles per wall = wn² (default 400 → 160k) |
+| `?wn=256` | particle wall size: the interactive screen's web = wn² (default 512 → 262k; the TVs, the portal and the materials scale with it); 256 for slower machines |
 | `?vr` | the lighter VR profile on a laptop (fewer particles and lights) |
 | `?theme=light` | start in the light theme (blanc ivoire) |
 
@@ -171,8 +171,8 @@ reload always shows the latest code.
 |---|---|
 | click | step in (locks the pointer: the mouse looks around) · Esc gives the cursor back |
 | W A S D / arrows | walk (2.5 m/s) · **Shift** runs (15 m/s) · **Space** jumps |
-| mouse | look around; your hand points where you look |
-| press and hold on the interactive screen (within 3 m) | the material under your hand gathers into a product formation; let go: it dissolves |
+| mouse | look around; you point where you look |
+| press and hold on the interactive screen (within 3 m) | the material under your hand is built from particles (two hands: a bridge between them); let go: it dissolves |
 | walk past the TVs | their particles are swept along with you |
 | right-drag | look around where pointer lock isn't available |
 | **V** | next view: walk → overview → portal → TVs half 1 → TVs half 2 → interactive screen → plan (free zones in green) |
@@ -212,10 +212,10 @@ There is **no build step**: the repository *is* the website.
 
 | Decision | Why | Alternatives considered |
 |---|---|---|
-| **Browser + three.js**, no engine | One codebase for laptop, VR headset and the web link that clients and teachers open; instant iteration (save, reload). | Unity/Unreal: heavier, a build per platform, no link to share. TouchDesigner: the client's tool for the final wall, but not walkable or VR-ready; its material wall is *ported* here instead. |
+| **Browser + three.js**, no engine | One codebase for laptop, VR headset and the web link that clients and teachers open; instant iteration (save, reload). | Unity/Unreal: heavier, a build per platform, no link to share. TouchDesigner: the client's tool for the final wall, but not walkable or VR-ready; its particle wall (via TouchWall) is *ported* here instead. |
 | **No bundler, no npm dependencies** | Nothing to install or break; the repo is the site. npm only runs the scripts. | Vite: faster cold load from a single bundle, but adds tooling for little gain at this size. |
-| **GPU simulation** (`GPUComputationRenderer`, own MRT pass for the wall) | Hundreds of thousands of particles at 60 fps; CPU per-particle loops in JS top out around 10–20k. | WebGPU compute: cleaner, but not available in the Quest Browser when this was started. |
-| **Port, don't re-invent, the TouchDesigner wall** | The client's material wall must look the same in the demo; same maths, names, salts and defaults (`CFG.td`). | Approximating it: would drift from what will be built. |
+| **GPU simulation** (own MRT pass per wall) | Hundreds of thousands of particles at 60 fps; CPU per-particle loops in JS top out around 10–20k. | WebGPU compute: cleaner, but not available in the Quest Browser when this was started. |
+| **Port, don't re-invent, TouchWall** | The particle wall must look the same in the demo as in TouchWall; same maths, names, salts and defaults (`CFG.tw`), WGSL translated to GLSL, its JS logic copied (`sim/tw/`). | Approximating it: would drift from what will be built. WebGPU: not in the fixed stack. |
 | **Everything procedural** (textures, sound, hand, halls) | No asset licensing, small download, everything tunable in `CFG`. | Scanned textures / 3D models: heavier and need credits. |
 | **Screens, not projection** | After the site visit: a black corridor doesn't reflect projection, visitors cast shadows, projectors along 40 m are too expensive. | Projection on the walls and a mirror floor (earlier concepts, see `docs/plan.md`). |
 | **WebXR in the browser for VR** | The same scene in a Quest 2 for user tests, no app store; Bubblewrap wraps it as an app when needed. | A native Quest app: far more work for the same scene. |
@@ -224,7 +224,7 @@ There is **no build step**: the repository *is* the website.
 **Limitations and challenges**
 - Performance is fill-bound (lit pixels × lights), so the corridor's lights are budgeted (`CFG.screenLight`,
   `ledLightEvery`; fewer in VR) and the render resolution is capped at 1.5× (`CFG.maxPixelRatio`).
-- The two material walls are 70 m apart; while walking, the far one updates only now and then (`CFG.wallStep`).
+- The three particle walls are tens of metres apart; the ones you're not at update only ~8 times a second (`CFG.wallFar`).
 - three.js 0.160 still falls back to WebGL 1 on old devices; the demo now stops there with a message instead.
 
 ## 9. Testing
@@ -237,7 +237,7 @@ npm run smoke                              # real browser, real input; npm run s
 
 **What is tested**
 - `check.mjs`: syntax of every module, every import (file + exported name), the importmap, files referenced by
-  the pages, and the material data (photos exist and map to a category, colours for both themes, bells).
+  the pages, and the material data (categories with colours and bells; every photo, cut-out, volume map and name of the library on disk, every group with a bell).
 - `smoke.mjs`: the page loads with a clean console. Walking moves you. Pressing on the interactive screen
   gathers the material and releasing dissolves it, both walking and in the straight-on view. Every key and
   view runs, narrow and wide windows render, and the two failure paths (no WebGL 2, three.js unreachable)
@@ -247,11 +247,13 @@ npm run smoke                              # real browser, real input; npm run s
 **Measured** (Apple M4, Chromium, 1280×720, vsync off, December 2026; details in `docs/refactor-2026-12.md`):
 walking ≈ 155–160 fps, overview ≈ 106–110, portal ≈ 200, TVs and interactive screen ≈ 220–235, plan ≈ 155
 (`?n=256`: about the same; the cost is in lit pixels, not particles). At 60 Hz every view holds 60 fps.
+With TouchWall's particle system (same setup, December 2026): walking ≈ 146, overview ≈ 108, portal ≈ 168,
+TVs ≈ 161–165, interactive screen ≈ 165 (≈ 127 while touched); `?wn=256`: 159 / 123 / 256 / 217–222 / 283.
 Four minutes idle: no NaN, no runaway particles.
 
 **Known limitations of the tests**
 - No automated VR test: VR was tested by hand on a Quest 2 (runs, hand tracking works) and with a simulated
-  WebXR session; fps in the headset since the material wall was added is **not measured**.
+  WebXR session; fps in the headset since the particle wall was added is **not measured**.
 - Headless Chrome refuses pointer lock, so the smoke test covers the click-to-press fallback, not mouse-look.
 - Sound is checked for errors, not by ear, in the automated tests.
 
@@ -279,7 +281,7 @@ Four minutes idle: no NaN, no runaway particles.
 
 **Future improvements**
 - Reconnect collective memory to an interaction that exists (see above).
-- Measure fps on the Quest 2 with the material wall; lower `CFG.wallSize` in the VR profile if needed.
+- Measure fps on the Quest 2 with the particle wall; lower `CFG.wallSize` in the VR profile if needed.
 - Vendor three.js locally (same importmap, local path) so a laptop at the fair never depends on the CDN.
 - Real material data from A@W in `materials.js` (the only file to change).
 
@@ -290,5 +292,6 @@ Four minutes idle: no NaN, no runaway particles.
 - [docs/plan.md](docs/plan.md): the historical planning log (concept changes, milestones, what was tested when)
 - [docs/refactor-2026-12.md](docs/refactor-2026-12.md): the December 2026 audit, refactor and measurements
 
-**Data honesty:** all material names and descriptions are placeholders. The 20 product photos come from the
-client's TouchDesigner project; only the photos are shown, never exhibitor names or claims.
+**Data honesty:** the corridor's material names and descriptions (`materials.js`) are placeholders. The particle
+wall's library (photos and product names) comes from TouchWall (the client's project); it is shown as there,
+never with exhibitor claims.

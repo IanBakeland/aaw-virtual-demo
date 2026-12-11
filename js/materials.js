@@ -70,15 +70,20 @@ export const CATEGORIES = [
     ['3D-printed concrete', 'Walls printed layer by layer, making curves possible without formwork.'] ] },
 ];
 
-// The material wall (wall.js, on the interactive screen and the portal): the product photos of the TouchDesigner
-// project AW_materiaalmuur.toe (photos/, in its photos.csv order), each with its group. Only the photos are shown.
-// Touching a photo chimes with the bell of the category its group belongs to (houtmetaal, wood and metal: Wood's).
-const PHOTO_GROUPS = [
-  { name: 'textiel', category: 'Textile & Acoustics' }, { name: 'tapijt', category: 'Textile & Acoustics' },
-  { name: 'steen', category: 'Stone & Ceramics' }, { name: 'baksteen', category: 'Stone & Ceramics' },
-  { name: 'houtmetaal', category: 'Wood' },
-];
-export const PHOTOS = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4].map((g, i) => ({
-  file: `photos/${String(i + 1).padStart(2, '0')}_${PHOTO_GROUPS[g].name}.jpg`,
-  cat: CATEGORIES.findIndex(c => c.name === PHOTO_GROUPS[g].category),
-}));
+// The particle wall (wall.js, on the interactive screen, the portal and the corridor TVs) shows the product
+// library of TouchWall (photos/: photos.csv, groups.csv, concepts.csv, its photos, cut-outs and volume maps,
+// from the client's TouchDesigner project). A material forming at a touch chimes with the bell of the category
+// its group sounds like (only the sound: the wall shows the photos and their names).
+const GROUP_SOUNDS = {
+  'Stone & Ceramics': ['Hard Flooring', 'Other Carcass, building envelope', 'Roof covering', 'Sanitary ware'],
+  'Wood': ['Decorative panels', 'Exterior joinery', 'Interior joinery', 'Roof construction, loadbearing structures'],
+  'Metal': ['Door fittings', 'Façade and exterior cladding', 'Heating, air conditioning', 'Plumbing'],
+  'Glass & Light': ['Fixed lighting', 'Renewable energy', 'Services, ICT and media'],
+  'Textile & Acoustics': ['Interior layout/design', 'Partition walls and acoustic walls', 'Soft Flooring', 'Wall coverings'],
+  'Bio-based': ['Insulation, air and water tightness'],
+  'Surfaces & Tech': ['Ceilings', 'Electricity and controls', 'Other Building systems', 'Other Interior finishing',
+    'Paints and adhesives'],
+};
+// group name (groups.csv) → index in CATEGORIES
+export const GROUP_CATEGORY = Object.fromEntries(Object.entries(GROUP_SOUNDS).flatMap(([cat, groups]) =>
+  groups.map(g => [g, CATEGORIES.findIndex(c => c.name === cat)])));

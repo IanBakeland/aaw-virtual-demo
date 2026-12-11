@@ -4,7 +4,8 @@
 //   2. every relative import resolves to a file that exports the imported names; bare imports are covered
 //      by the importmap in the HTML pages
 //   3. every local file the HTML pages reference exists
-//   4. the material data (js/materials.js) is complete: photos exist and map to a category, colours per theme
+//   4. the material data is complete: categories with colours per theme and a bell (js/materials.js); the photo
+//      library (photos/*.csv) with every photo, cut-out and volume map on disk, every group with a sound
 // It does not run the demo: GPU, interaction and fps are checked in the browser (see AGENTS.md).
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -64,17 +65,27 @@ for (const page of pages) {
 }
 
 // 4. material data
-const { CATEGORIES, PHOTOS } = await import(pathToFileURL(join(root, 'js/materials.js')));
+const { CATEGORIES, GROUP_CATEGORY } = await import(pathToFileURL(join(root, 'js/materials.js')));
+const { parseLibrary, parseConcepts } = await import(pathToFileURL(join(root, 'js/sim/tw/library.js')));
 const themes = ['dark', 'light'];
 for (const c of CATEGORIES) {
   if (!c.items?.length) fail(join(root, 'js/materials.js'), `category "${c.name}" has no items`);
   for (const t of themes) if (!/^#[0-9a-f]{6}$/i.test(c.colors?.[t] ?? '')) fail(join(root, 'js/materials.js'), `category "${c.name}" has no ${t} colour`);
   if (!c.bell?.partials?.length) fail(join(root, 'js/materials.js'), `category "${c.name}" has no bell`);
 }
-for (const p of PHOTOS) {
-  if (!existsSync(join(root, p.file))) fail(join(root, 'js/materials.js'), `photo ${p.file}: no such file`);
-  if (!(p.cat >= 0)) fail(join(root, 'js/materials.js'), `photo ${p.file} maps to no category`);
-}
+const lib = join(root, 'photos'), csv = f => readFileSync(join(lib, f), 'utf8');
+const { photos, groups } = parseLibrary(csv('photos.csv'), csv('groups.csv'));
+const concepts = parseConcepts(csv('concepts.csv'));
+const colours = csv('colors.csv').trim().split(/\r?\n/).length - 1;
+const nnn = id => String(id).padStart(3, '0');
+photos.forEach((p, i) => {
+  if (p.id !== i) fail(join(lib, 'photos.csv'), `ids must run 0..n-1 (row ${i} has id ${p.id})`);
+  for (const f of [p.file, `cutout/${nnn(p.id)}.webp`, `depth/${nnn(p.id)}.webp`])
+    if (!existsSync(join(lib, f))) fail(join(lib, 'photos.csv'), `photo ${p.id}: ${f}: no such file`);
+  if (!concepts[p.id]?.name) fail(join(lib, 'concepts.csv'), `photo ${p.id} has no name`);
+});
+for (const g of groups) if (!(GROUP_CATEGORY[g.name] >= 0)) fail(join(root, 'js/materials.js'), `group "${g.name}" has no sound (GROUP_SOUNDS)`);
+if (colours !== photos.length) fail(join(lib, 'colors.csv'), `${colours} rows for ${photos.length} photos`);
 
 if (problems.length) { console.error(problems.map(p => '✗ ' + p).join('\n')); process.exit(1); }
-console.log(`✓ ${files.length} modules parse and their imports resolve · ${pages.length} pages · ${CATEGORIES.length} categories, ${PHOTOS.length} photos`);
+console.log(`✓ ${files.length} modules parse and their imports resolve · ${pages.length} pages · ${CATEGORIES.length} categories, ${photos.length} photos in ${groups.length} groups`);

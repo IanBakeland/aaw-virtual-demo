@@ -11,7 +11,7 @@ A Three.js/WebGL GPU particle prototype for an architectural installation at ARC
 corridor (40 m)**:
 - four 85" TVs on the exit wall (Wall 2), a pair side by side in each half, with a mirror opposite each on Wall 1;
 - an LED **portal** in the hall beyond one end, and an **interactive screen** (touch wall) in the hall beyond the
-  other. Both show the *material wall*, a TouchDesigner port;
+  other. Both show the *particle wall*, TouchWall's particle system (as do the TVs);
 - two long white **LED lines** in the floor along the zebra crossing, broken at the entrance.
 
 The corridor itself is dark (skylight covered, tube lights off). The middle (entrance + emergency exit) and
@@ -27,30 +27,32 @@ npm run check                      # static: modules parse, imports resolve, mat
 npm run smoke                      # real Chrome, real input: walk, touch, keys, views, resize, failure paths
 ```
 
-`?n=256` for slower machines (default `n=368` → ≈135k corridor particles); `?wn=` for the material wall
-(default 400 → 160k per wall); `?vr` to try the VR profile on a laptop.
+`?wn=256` for slower machines (default 512 → 262k on the interactive screen; the TVs, the portal and the
+materials scale with it); `?vr` to try the VR profile on a laptop.
 Live tuning from the console: `dataWeb.uniforms.uFlow.value = 1`, `dataWeb.CFG`, `dataWeb.fps`.
 
 ## Hard constraints
 
 - **The stack is fixed:** plain ES modules, `three@0.160.0` via the importmap in `index.html` (and
-  `ledwall.html`, which must stay identical), `GPUComputationRenderer`, Web Audio, and WebXR through three's
+  `ledwall.html`, which must stay identical), float multiple render targets, Web Audio, and WebXR through three's
   own `renderer.xr`. No npm dependencies (`package.json` holds scripts only), no bundler, no framework, no backend,
   no WebGPU, no other engine. `tools/` may use Node's standard library only.
 - **Never** replace the GPU simulation with DOM elements, CSS animations or CPU per-particle loops.
 - **The mouse must always work without sound.** If audio is blocked or a GPU feature is missing, show a short
   message in `#msg` (`setMsg`) and keep everything else running.
-- **Don't remove existing features** (sound, collective memory, the material wall, emergency mode, VR) unless
+- **Don't remove existing features** (sound, collective memory, the particle wall, emergency mode, VR) unless
   they're replaced by something that does the same job. Understand first.
-  - Removed on request: hand tracking by webcam, the controls panel, the corridor-screen reveal, the portal
+  - Removed on request: the on-screen hand on desktop (VR hands stay), hand tracking by webcam, the controls panel, the corridor-screen reveal, the portal
     card, the portal building, the echo, the touch wall's cards and filters.
   - Collective memory currently never fills (see README, known issues): keep it, don't delete it as dead code.
-- **The material wall** (`js/sim/wall.js` + its GLSL in `shaders.js`) is a port of the TouchDesigner project
-  `AW_materiaalmuur.toe` (via its WebGPU version in `../ArchitectAtWork/ThreeToTouchDesigner`). Keep its shader
-  maths, names, salts and `CFG.td` defaults the same as there, and port changes there the same way.
+- **The particle wall** (`js/sim/wall.js` + its GLSL in `shaders.js`, its logic in `js/sim/tw/`) is a WebGL port
+  of `/Users/ian/Desktop/TouchWall` (itself a port of the TouchDesigner project `Particle_Web_Final.toe`), on
+  the interactive screen, the portal and the four TVs. Keep its shader maths, names, salts and `CFG.tw` defaults
+  the same as there, port changes there the same way, and never edit TouchWall itself from here.
+  (It replaced the earlier `AW_materiaalmuur.toe` port and the corridor web, on request.)
 - **Data honesty:** placeholder content only, clearly marked as placeholder.
-  - Exception: the material wall's product photos, from the client's TouchDesigner project. Show only the
-    photos, never the exhibitor names or claims about them.
+  - Exception: the particle wall's library (`photos/`, from TouchWall: product photos and product names).
+    Show it as TouchWall does, never exhibitor claims about it.
   - Never invent real exhibitors, products, partnerships, certifications or sustainability claims. Only show
     fields that exist in the data.
 - **No physical-world claims:** the floor is plain matte concrete (no reflection) and the walls are hung with
@@ -63,11 +65,11 @@ Live tuning from the console: `dataWeb.uniforms.uFlow.value = 1`, `dataWeb.CFG`,
 
 `js/main.js` builds the scene from factory modules, routes input to the hands and runs `frame()`:
 move (walk/VR) → lights → camera → hands → touch call → simulations (`web.update`, `updateWalls`, with
-`renderer.xr` off) → render (room, then the hand pass) → sound → hint/overlay → stats. Each module exports a
+`renderer.xr` off) → render → sound → hint/overlay → stats. Each module exports a
 `createX(...)` that returns an object with `update()`. Shared mutable state (`player`, `hands`, `nodes`) lives
 in `state.js`, every tuning number in `CFG` (`config.js`), and all material content in `materials.js`.
 `window.dataWeb` is the only global: it's the debug handle, used by `ledwall.js` and the tests, so keep its
-fields (`CFG, uniforms, gpu, player, leds, scene, renderer, camera, fps, touchWall, portalWall`).
+fields (`CFG, uniforms, player, leds, scene, renderer, camera, fps, touchWall, portalWall`).
 
 ## File map
 
@@ -82,9 +84,11 @@ js/materials.js       ALL material content: LC palette, categories (colour, bell
 js/state.js           shared state: player, hands, nodes
 js/utils.js           seeded rand/gauss, mulberry32, clamp, setMsg
 js/sound.js           Web Audio ambience and bells (optional, N)
-js/sim/web.js         corridor TVs: material layout, GPU sim, points + mirror copy, collective memory
-js/sim/wall.js        the material wall (TouchDesigner port): own MRT sim, its image, touch slots
-js/sim/shaders.js     all GLSL (/* glsl */ template strings)
+js/sim/web.js         corridor TVs: the particle wall over the four TVs, mirror copies, walker's wake, memory
+js/sim/wall.js        the particle wall (TouchWall port): web + material sims (MRT), words, composite, bloom
+js/sim/tw/            TouchWall's JS logic, copied: library/csv, photos (textures), materials, links, words,
+                      touch (slots), network (which material per hand, hand-data texture)
+js/sim/shaders.js     all GLSL (/* glsl */ template strings; TouchWall's WGSL translated)
 js/scene/room.js      corridor geometry, screens, mirrors, portal, surfacePoint, pick/pickRay, VIEWS + camera, free zones
 js/scene/surfaces.js  procedural PBR textures + world-space box UVs
 js/scene/halls.js     the two exhibition halls (floor plan, light baked into vertex colours)
@@ -92,10 +96,10 @@ js/scene/leds.js      the LED lines in the floor: real light, mirror reflections
 js/scene/lights.js    fill, daylight, ceiling light pool (hidden while dark), screen area lights, portal, bounce
 js/interaction/walk.js       first-person walking: keys, pointer lock, mouse look, collision
 js/interaction/xr.js         VR (WebXR, Quest Browser): headset camera, hand rays + pinch, fingertips, controllers, teleport
-js/interaction/hand.js       procedural first-person hand, drawn in a second pass
+js/interaction/hand.js       procedural hand for the VR controllers (xr.js)
 js/interaction/touchwall.js  the call to touch on the interactive screen, for whoever stands within 3 m
 js/experiments/ledwall.js    script of ledwall.html
-photos/               the material wall's 20 product photos (512 px)
+photos/               TouchWall's library: photos, cutout/, depth/, photos/groups/concepts/colors.csv
 manifest.webmanifest, sw.js, icons/   installable app, offline cache (https only)
 quest-app/            Quest app (APK) via Meta's Bubblewrap; keystore stays local
 quest-mirror.sh       the Quest wearer's view on the Mac (adb + ffplay); keep it at the root (a Desktop shortcut points here)
@@ -123,7 +127,7 @@ docs/                 plan.md (historical log), refactor-2026-12.md (audit + mea
 ## Visual direction (details: DESIGN.md)
 
 - **Colours:** Les Couleurs Le Corbusier (`LC`), one colour per category per theme. Dark (noir d'ivoire) is
-  the default and **T** toggles. No bloom or glow.
+  the default and **T** toggles. Bloom and glow only as TouchWall has them (the particle wall).
 - Give each category its identity through shape, density, motion, connections and sound, not colour alone.
 - Surfaces stay near-invisible: the particles define the space.
 - It must look good idle. No emoji, no decorative UI, no gradient soup, no long explanatory text. Labels are
@@ -132,7 +136,7 @@ docs/                 plan.md (historical log), refactor-2026-12.md (audit + mea
 
 ## Performance rules
 
-- Measure before and after any visual change: fps per view at default and at `?n=256`. Write the numbers in
+- Measure before and after any visual change: fps per view at default and at `?wn=256`. Write the numbers in
   your summary. The stats panel (**I**) is smoothed and noisy: count frames over a few seconds instead (see
   `docs/refactor-2026-12.md`).
 - Target ≥ 50 fps on a laptop at default. The frame cost is lit pixels × lights, not particle count: every
@@ -163,8 +167,8 @@ needs a real click; VR fps needs the headset), say so explicitly.
 |---|---|
 | click | walking: step in (pointer lock) · Esc releases |
 | W A S D / arrows, Shift, Space | walk, run, jump (walking past the TVs sweeps their particles along) |
-| mouse move | walking: look (the hand points at the view's centre) · right-drag where pointer lock is refused |
-| press within 3 m | interactive screen (touch wall): the material under the hand gathers into a product formation; let go: it dissolves · nothing from afar |
+| mouse move | walking: look (you point at the view's centre) · right-drag where pointer lock is refused |
+| press within 3 m | interactive screen (touch wall): the material under the hand is built from particles (two hands: a bridge between them); let go: it dissolves · nothing from afar |
 | portal | no interaction, only the particle system |
 | V | view: walk, overview, portal, screen half 1, screen half 2, interactive screen, plan (free zones) |
 | touchpad 2 fingers / wheel | other views: swipe turns the camera, pinch zooms |

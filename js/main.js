@@ -5,7 +5,6 @@ import { clamp, setMsg } from './utils.js';
 import { nodes, hands, player } from './state.js';
 import { camera, ROOM, SURF, VIEWS, view, orbit, pick, fitCamera, updateCamera, roomEdges, roomSolids, freeZones } from './scene/room.js';
 import { initWalk, updateWalk, startWalk, requestLock, releaseLock } from './interaction/walk.js';
-import { createHand } from './interaction/hand.js';
 import { sound, toggleSound, updateSound, chime, setCalmSound } from './sound.js';
 import { createLeds } from './scene/leds.js';
 import { createHalls } from './scene/halls.js';
@@ -17,7 +16,7 @@ import { createTouchCall } from './interaction/touchwall.js';
 
 // ─── Entry point ────────────────────────────────────────────────────────────
 // Builds the scene from the modules, routes input (mouse, keys, VR) to the hands, and runs the frame loop:
-//   move (walk / VR) → camera → hands → simulations (corridor web, material walls) → render → sound, overlay
+//   move (walk / VR) → camera → hands → simulations (the particle walls: TVs, interactive screen, portal) → render → sound, overlay
 
 // ─── Renderer + camera ──────────────────────────────────────────────────────
 const canvas = document.getElementById('gl');
@@ -34,7 +33,7 @@ if (!renderer?.capabilities.isWebGL2) {
 renderer.setPixelRatio(Math.min(CFG.maxPixelRatio, devicePixelRatio));
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.setClearColor(0x000000, 0);
-renderer.autoClear = false;   // two passes per frame: the room, then the visitor's hand (see frame)
+renderer.autoClear = false;   // the frame clears once itself (see frame); the offscreen passes manage their own
 // soft roll-off of the room's highlights, detail kept in the dark tones; the particles' shader doesn't
 // include tone mapping, so their colours stay exactly as they are
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -53,27 +52,25 @@ edges.visible = false;   // the solid room has real edges; the hairlines are for
 scene.fog = new THREE.Fog(0x141418, 12, 170);
 const hall = new THREE.Color();   // the halls beyond the open ends: dark (set per theme in applyTheme)
 scene.background = hall;
-const hand = createHand();
 const walking = () => !!VIEWS[view.i].walk;
 
-// ─── The web: the corridor TVs' particle system (web.js) ────────────────────
-CATEGORIES.forEach(c => { c.col = new THREE.Color(); });   // set per theme in applyTheme
+// ─── The corridor TVs (web.js): the particle wall as one strip over the four TVs ──
+CATEGORIES.forEach(c => { c.col = new THREE.Color(); });   // set per theme in applyTheme (the screens' light)
 const web = createWeb(renderer);
-const pointsMat = web.material;
 scene.add(...web.objects);
-// live tuning from the console, e.g. dataWeb.uniforms.uFlow.value = 1
-window.dataWeb = { CFG, uniforms: web.uniforms, gpu: web.gpu, player, leds, scene, renderer, camera, get fps() { return fps; } };
+// live tuning from the console, e.g. dataWeb.touchWall.cfg.field.bloom = 0.6
+window.dataWeb = { CFG, uniforms: web.wall.uniforms, player, leds, scene, renderer, camera, get fps() { return fps; } };
 
-// ─── The material wall (wall.js) on the interactive screen and the portal ───
-// The TouchDesigner particle system. The interactive screen shows its own wall (7 × 3 m) and is touched; the
+// ─── The particle wall (wall.js) on the interactive screen and the portal ───
+// TouchWall's particle system. The interactive screen shows its own wall (7 × 3 m) and is touched; the
 // portal's two LED walls show one wall twice its depth long (6 × 2.5 m, as in TouchDesigner), unrolled from
 // the left wall's entrance past the far end and back along the right one, so the forms flow round from one
 // wall onto the other. Its foil ceiling shows both mirrored (stencil 3), so the tunnel looks twice as high.
 // The touch wall mesh is rotated 180° around Y to face into the room, so its local +X points to world -X;
 // that's why p.x is negated when mapping back to world space (here) and into wall space (updateWalls).
-const touchWall = createWall(renderer, { w: CFG.endWallW, h: CFG.endWallH, seed: CFG.td.seed,
-  onTouch: (photo, p) => chime(photo.cat, new THREE.Vector3(-p.x, p.y + CFG.endWallH / 2, 0).multiplyScalar(CFG.unitsPerMetre).setZ(ROOM.zEnd), 0.6) });
-const portalWall = createWall(renderer, { w: 2 * CFG.portalDepth, h: CFG.portalH, seed: CFG.portalSeed });
+const touchWall = createWall(renderer, { name: 'touch', w: CFG.endWallW, h: CFG.endWallH,
+  onTouch: (cat, p) => chime(cat, new THREE.Vector3(-p.x, p.y + CFG.endWallH / 2, 0).multiplyScalar(CFG.unitsPerMetre).setZ(ROOM.zEnd), 0.6) });
+const portalWall = createWall(renderer, { name: 'portal', w: 2 * CFG.portalDepth, h: CFG.portalH });
 const wallScreens = [touchWall.screen(0, 1, ROOM.endW, ROOM.endH)];
 wallScreens[0].rotation.y = Math.PI;   // facing into the room
 wallScreens[0].position.set(0, ROOM.endH / 2, ROOM.zEnd - 0.01 * CFG.unitsPerMetre);
@@ -89,21 +86,25 @@ for (const side of [-1, 1]) for (const dim of [1, CFG.foilDim]) {
   wallScreens.push(m);
 }
 scene.add(...wallScreens);
+wallScreens.push(...web.screens);   // (in the scene through web.objects) dimmed with the others
 const touchCall = createTouchCall();   // the call to touch it (touchwall.js), in front of whoever stands there
 scene.add(touchCall.group);
 Object.assign(window.dataWeb, { touchWall, portalWall });
-// Walking (and in VR) the two walls are ~70 m apart, so you can't see both up close at once:
-// step the nearer wall every wallStep s (VR: every other frame) and throttle the far one to ~8 Hz.
-// Accumulating wallDt ensures motion speed stays consistent when a throttled wall does step.
-const wallDt = [0, 0];   // time since the touch wall, the portal last moved
+// The interactive screen, the TVs and the portal are tens of metres apart, so you never see two up close at
+// once: step the one you're at (walking: the nearest; a view: the one it shows) every frame (walking: every
+// wallStep s, VR every other frame) and the others at ~8 Hz; the views that show all three (overview, plan)
+// step each at wallAll. Accumulating wallDt keeps motion speed consistent when a throttled wall does step.
+const wallDt = [0, 0, 0];   // time since the touch wall, the TVs, the portal last moved
 function updateWalls(dt) {
-  const k = CFG.unitsPerMetre, near = player.pos.z > 0 ? 0 : 1;
+  const k = CFG.unitsPerMetre, z = player.pos.z, v = VIEWS[view.i];
+  const near = walking() ? (z > ROOM.front ? 0 : z < -ROOM.front ? 2 : 1)
+    : v.surf === SURF.endNear ? 0 : v.surf === SURF.wall2 ? 1 : v.portal ? 2 : -1;
   // Convert active pressing hands from world units to the touch wall's local metres (centred at y = endWallH/2, X flipped)
   const touching = hands.filter(h => h.active && h.pinchT > 0.5).map(h => ({ x: -h.target.x / k, y: h.target.y / k - CFG.endWallH / 2 }));
-  [touchWall, portalWall].forEach((w, i) => {
+  [dt => touchWall.update(dt, touching), dt => web.update(dt, walking()), dt => portalWall.update(dt)].forEach((step, i) => {
     wallDt[i] += dt;
-    if (walking() && wallDt[i] < (i === near ? CFG.wallStep : 0.12)) return;
-    w.update(wallDt[i], i ? undefined : touching);
+    if (wallDt[i] < (i === near ? (walking() ? CFG.wallStep : 0) : near < 0 ? CFG.wallAll : CFG.wallFar)) return;
+    step(wallDt[i]);
     wallDt[i] = 0;
   });
 }
@@ -137,12 +138,11 @@ canvas.addEventListener('wheel', e => {
 const resetOrbit = () => Object.assign(orbit, { yaw: 0, pitch: 0, zoom: 1 });
 
 // ─── VR ─────────────────────────────────────────────────────────────────────
-// In the headset you always walk; point sizes follow its pixel ratio (three sets 1 while presenting)
-const setPR = () => { pointsMat.uniforms.uPR.value = renderer.getPixelRatio(); };
+// In the headset you always walk
 const xr = createXR(renderer, scene, {
   onEnter: () => { if (!sound.on) toggleSound(); },   // the button's click: sound needs one
-  onStart: () => { setView(0); setPR(); hint.style.opacity = 0; },
-  onEnd: () => { camera.fov = CFG.fov; setPR(); resize(); },   // (the headset left its own field of view on the camera)
+  onStart: () => { setView(0); hint.style.opacity = 0; },
+  onEnd: () => { camera.fov = CFG.fov; resize(); },   // (the headset left its own field of view on the camera)
 });
 
 const tmpTarget = new THREE.Vector3(), tmpTip = new THREE.Vector3(), tmpPrev = new THREE.Vector3(), tmpVel = new THREE.Vector3(), aim = new THREE.Vector2();
@@ -205,27 +205,20 @@ let calm = 0;
 function setCalm(on) {
   calm = on ? 1 : 0;
   setCalmSound(on);
-  pointsMat.uniforms.uCalm.value = calm;
-  for (const m of wallScreens) m.material.uniforms.uDim.value = (m.renderOrder ? CFG.foilDim : 1) * (1 - 0.75 * calm);
   solids.setLit(on || CFG.houseLights > 0);
   document.getElementById('viewLabel').textContent = on ? 'Emergency · calm light · sound off · exits free' : VIEWS[view.i].name;
 }
 
 // ─── Themes: dark (noir d'ivoire) or light (blanc ivoire) ────────────────────
 function applyTheme(name) {
-  const th = THEMES[name], u = pointsMat.uniforms;
+  const th = THEMES[name];
   CFG.theme = name;
   document.body.dataset.theme = name;
   for (const c of CATEGORIES) { c.color = c.colors[name]; c.col.set(c.color); }
-  u.uShadow.value.set(th.shadow);
-  u.uLight.value.set(th.light);
-  u.uShadowMix.value = th.shadowMix;
-  u.uBoost.value = th.boost;
   edges.material.color.setStyle(`rgb(${th.ink})`);
   solids.setTheme(th.room);
   scene.fog.color.set(th.room.fog);
   hall.set(th.room.fog).multiplyScalar(name === 'dark' ? 0.35 : 1);
-  hand.setSkin(th.room.skin);
 }
 
 // ─── Overlay: labels, hand rings ────────────────────────────────────────────
@@ -264,7 +257,7 @@ function updateStats(now) {
   const remembered = nodes.filter(n => n.mem > 0.05).length;
   statsEl.textContent =
     `fps          ${fps.toFixed(0)}\n` +
-    `particles    ${(web.count / 1000).toFixed(0)}k · ${nodes.length} materials\n` +
+    `particles    ${((touchWall.count + portalWall.count + web.wall.count) / 1000).toFixed(0)}k · ${nodes.length} materials\n` +
     `pointer      ${player.locked ? 'locked' : 'free'}\n` +
     `remembered   ${remembered} materials\n` +
     `sound        ${sound.on ? 'on' : 'off'}${calm ? ' · emergency' : ''}`;
@@ -292,14 +285,14 @@ function setView(i) {
   zones.visible = !!VIEWS[view.i].plan;
   if (!calm) document.getElementById('viewLabel').textContent = VIEWS[view.i].name;
 }
+let tvAlpha = 1;
 function updateView(dt) {
   if (!xr.on) updateCamera(dt);
   else { ROOM.refDist = VIEWS[0].refDist; ROOM.farDepth = VIEWS[0].farDepth; }   // the headset moves the camera (walk view)
-  const u = pointsMat.uniforms;
-  u.uRefDist.value = ROOM.refDist;
-  u.uFog.value.set(ROOM.refDist, ROOM.farDepth + 3);   // the far end of the room a little dimmer
   const s = VIEWS[view.i].surf, want = !s || s === SURF.wall2 ? 1 : 0;   // the TVs, unless another screen is viewed straight on
-  u.uAlpha.value += (want - u.uAlpha.value) * (1 - Math.exp(-dt * 4));
+  tvAlpha += (want - tvAlpha) * (1 - Math.exp(-dt * 4));
+  // every screen at its own brightness (a mirror, the foil: dimmer), dimmed in an emergency
+  for (const m of wallScreens) m.material.uniforms.uDim.value = m.userData.dim * (1 - 0.75 * calm) * (m.userData.tv ? tvAlpha : 1);
 }
 
 function resize() {
@@ -346,17 +339,10 @@ function frame() {
   touchCall.update(dt, time, sensed(), touchWall.touched);
   // Temporarily disable XR so Three.js doesn't override our offscreen simulation passes with the stereo headset camera
   renderer.xr.enabled = false;
-  web.update(dt, time, walking());
   updateWalls(dt);
   renderer.xr.enabled = true;
   renderer.clear();
   renderer.render(scene, camera);
-  if (walking() && !xr.on) {   // second pass with a cleared depth buffer so the 1st-person hand never clips into walls
-    const h = hands[0], pose = !h.active ? 'idle' : h.pinch > 0.5 ? 'press' : 'point';
-    hand.update(dt, camera, pose, aim);
-    renderer.clearDepth();
-    renderer.render(hand.scene, camera);
-  }
   updateSound(camera);
   if (!xr.on) { updateHint(); drawOverlay(); }   // the page's overlay doesn't show in the headset
   updateStats(now);
